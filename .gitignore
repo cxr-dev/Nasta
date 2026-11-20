@@ -69,5 +69,6 @@ coverage/
 # Vitest 5 artifact root (html/json/junit reporters, attachments)
 .vitest/
 
-.impeccable
+/.impeccable/*
+!/.impeccable/design-full.md
 *.log
