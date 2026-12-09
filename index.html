@@ -16,8 +16,10 @@
     <script>
       (() => {
         let preference = "system";
+        let design = "classic";
         try {
           const stored = JSON.parse(localStorage.getItem("nasta_settings") || "{}");
+          if (stored.design === "viola") design = "viola";
           if (stored.theme === "light" || stored.theme === "dark" || stored.theme === "system") {
             preference = stored.theme;
           }
@@ -29,9 +31,12 @@
           ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
           : preference;
         const root = document.documentElement;
+        root.dataset.design = design;
         root.dataset.theme = theme;
         root.style.colorScheme = theme;
-        root.style.backgroundColor = theme === "dark" ? "#111311" : "#F7F7F5";
+        root.style.backgroundColor = design === "viola"
+          ? (theme === "dark" ? "#171411" : "#FAF4E9")
+          : (theme === "dark" ? "#111311" : "#F7F7F5");
       })();
     </script>
 
@@ -124,6 +129,8 @@
         --launch-route-base: rgba(23, 27, 24, 0.18);
         --launch-soft: rgba(23, 27, 24, 0.1);
       }
+      html[data-design="viola"][data-theme="light"] { --boot-bg: #faf4e9; --launch-ink: #30271f; --launch-muted: #5c5147; }
+      html[data-design="viola"][data-theme="dark"] { --boot-bg: #171411; --launch-ink: #fff5e9; --launch-muted: #d5c3b1; }
       /* Ensure inputs don't zoom on iOS */
       input,
       select,

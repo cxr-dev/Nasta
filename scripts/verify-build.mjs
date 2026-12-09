@@ -9,7 +9,8 @@ const SERVER_RUNTIME_MARKERS = [
   "internal/server/render-context",
 ];
 const MAX_ENTRY_JS_GZIP_BYTES = 180_000;
-const MAX_PRECACHE_BYTES = 1_800_000;
+// Both designs and Viola's offline station photograph fit within 2 MB.
+const MAX_PRECACHE_BYTES = 2_000_000;
 
 async function main() {
   const indexHtml = await readFile(indexPath, "utf8");

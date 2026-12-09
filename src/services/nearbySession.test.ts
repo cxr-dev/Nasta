@@ -72,6 +72,21 @@ async function flush(): Promise<void> {
 }
 
 describe('nearby session', () => {
+  it('keeps the initial catalog request when only location accuracy changes', async () => {
+    const pending = deferred<TransitStopSearchResult[]>();
+    const getNearbyStops = vi.fn(() => pending.promise);
+    const session = createNearbySession({ transit: service({ getNearbyStops }), clock: makeClock() });
+    let latestStops: TransitStopSearchResult[] = [];
+    session.subscribe((snapshot) => { latestStops = snapshot.nearbyStops; });
+    session.setOrigin([59.33, 18.06], null);
+    session.activate('nearby', null);
+    session.setOrigin([59.33, 18.06], 12);
+    expect(getNearbyStops).toHaveBeenCalledTimes(1);
+    pending.resolve([stop()]);
+    await flush();
+    expect(latestStops).toHaveLength(1);
+  });
+
   it('immediately emits and retains a nearby catalog while inactive', async () => {
     const clock = makeClock();
     const transit = service();

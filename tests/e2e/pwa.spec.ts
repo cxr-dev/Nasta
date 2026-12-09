@@ -16,6 +16,51 @@ async function waitForServiceWorker(page: import("@playwright/test").Page): Prom
 }
 
 test.describe("PWA runtime", () => {
+  test('preserves selected designs, appearance and the Viola photograph across offline reloads', async ({ page, context }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('nasta_settings')) localStorage.setItem('nasta_settings', JSON.stringify({ theme: 'light', language: 'en' }));
+      if (!localStorage.getItem('nasta_routes')) localStorage.setItem('nasta_routes', JSON.stringify([{ id: 'viola-offline', name: 'Arbete', segments: [] }]));
+    });
+    await context.route('**/*.integration.sl.se/**', route => route.fulfill({ json: { departures: [] } }));
+    await page.goto('/Nasta/');
+    await expect(page.locator('html')).toHaveAttribute('data-design', 'classic');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Themes' }).click();
+    await page.getByRole('button', { name: /^Viola / }).click();
+    await page.getByRole('button', { name: 'Dark', exact: true }).click();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await waitForServiceWorker(page);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await context.setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    expect(await page.evaluate(async () => {
+      try { await fetch('/Nasta/version.json?offline-probe'); return false; } catch { return true; }
+    })).toBe(true);
+    await expect(page.locator('html')).toHaveAttribute('data-design', 'viola');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('h1.page-title')).toContainText('at your pace.');
+    const width = await page.locator('.page-chrome').evaluate(async el => {
+      const url = getComputedStyle(el).backgroundImage.match(/url\("?([^"\)]+)"?\)/)?.[1];
+      if (!url) return 0;
+      const response = await fetch(url);
+      const image = await createImageBitmap(await response.blob());
+      const width = image.width;
+      image.close();
+      return width;
+    });
+    expect(width).toBe(960);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Themes' }).click();
+    await page.getByRole('button', { name: /^Classic / }).click();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('data-design', 'classic');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('heading', { name: 'Arbete', exact: true })).toBeVisible();
+    await expect(page.locator('.primary-dock')).toHaveCount(0);
+  });
+
   test('shows useful cached departures offline and replaces them with live data on reconnect', async ({ page, context }) => {
     let live = false;
     await context.route('**/*.integration.sl.se/**', async (route) => {

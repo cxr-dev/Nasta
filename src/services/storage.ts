@@ -1,5 +1,5 @@
 import type { Page, TransportType, SortMode, GroupingMode } from '../types/page';
-import type { ThemePreference } from '../themes';
+import type { ThemePreference, DesignPreference } from '../themes';
 
 const ROUTES_KEY = 'nasta_routes';
 const SETTINGS_KEY = 'nasta_settings';
@@ -8,6 +8,7 @@ export interface Settings {
   refreshInterval: number;
   hasSwipedRoutes: boolean;
   theme: ThemePreference;
+  design: DesignPreference;
   language: 'auto' | 'sv' | 'en';
   disruptionAlertsEnabled: boolean;
   disruptionSeverityThreshold: 'info' | 'warning' | 'critical';
@@ -31,6 +32,7 @@ const defaultSettings: Settings = {
   refreshInterval: 30000,
   hasSwipedRoutes: false,
   theme: 'system',
+  design: 'classic',
   language: 'auto',
   disruptionAlertsEnabled: true,
   disruptionSeverityThreshold: 'warning',
@@ -138,6 +140,8 @@ export function loadSettings(): Settings {
     if (retiredManualSort) {
       merged.sortMode = 'time';
     }
+
+    merged.design = parsed.design === 'viola' ? 'viola' : 'classic';
 
     // Theme migration is intentionally resolved after spreading defaults so
     // malformed legacy values cannot leak into the new public settings shape.

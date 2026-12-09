@@ -256,7 +256,7 @@ test.describe("Nästa App", () => {
   });
 
   for (const viewport of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }]) {
-    test(`unmounts Nearby after returning at ${viewport.width}px`, async ({ page }) => {
+    test(`deactivates Nearby after returning at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const title = page.locator(".page-slot:not(.page-slot-preview) h1.page-title");
       if (/Arbete/i.test(await title.textContent() ?? '')) {
@@ -270,7 +270,11 @@ test.describe("Nästa App", () => {
 
       await nearby.getByRole("button", { name: /Back to pages|Tillbaka till sidorna/i }).click();
       await expect(page.locator(".page-slot:not(.page-slot-preview) h1.page-title")).toContainText(/Hem/i);
-      await expect(nearby).toHaveCount(0);
+      await expect(nearby).toHaveAttribute('aria-hidden', 'true');
+      await expect(nearby).toHaveJSProperty('inert', true);
+      await expect(page.getByRole('heading', { name: 'Nearby', exact: true })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await expect(page.locator('.settings-overlay.open')).toBeVisible();
     });
   }
 

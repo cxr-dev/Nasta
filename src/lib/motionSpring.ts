@@ -39,7 +39,7 @@ export function createMotionSpring(options: {
   function run(time: number): void {
     frame = null;
     if (destroyed) return;
-    const elapsed = Math.min(32, Math.max(1, time - lastTime));
+    const elapsed = Math.max(0, time - lastTime);
     lastTime = time;
     sample = springStep(sample.position, sample.velocity, target, elapsed);
     if (isResting()) sample = { position: target, velocity: 0 };

@@ -4,6 +4,7 @@
   import { transitService } from '../providers/init';
   import {
     formatDistance,
+    getLocationSnapshot,
     isDistanceReliable,
     loadGrantedLocation,
     requestLocation,
@@ -25,6 +26,7 @@
   import SurfaceControl from './SurfaceControl.svelte';
   import StationDepartureCard from './StationDepartureCard.svelte';
   import TransportIcon from './TransportIcon.svelte';
+  import stationPhoto from '../assets/radhuset.webp';
   type LocationStatusState = 'off' | 'searching' | 'ready' | 'blocked' | 'unavailable' | 'permission';
   type UtilityView = 'nearby' | 'board';
   type PreviewState =
@@ -42,6 +44,7 @@
     boardStop = null,
     view = 'nearby',
     preview = false,
+    prepareMap = false,
     session = null,
   }: {
     onBack: () => void;
@@ -52,6 +55,7 @@
     boardStop?: TransitStopSearchResult | null;
     view?: UtilityView;
     preview?: boolean;
+    prepareMap?: boolean;
     session?: NearbySession | null;
   } = $props();
 
@@ -74,7 +78,7 @@
 
   let settings = $derived(getSettings());
   let t = $derived(translations[resolveLocale(settings.language)]);
-  let location = $state<LocationSnapshot>({ position: null, accuracy: null, isLoading: false, access: 'unknown' });
+  let location = $state<LocationSnapshot>(getLocationSnapshot());
   let nearbyStops = $state<TransitStopSearchResult[]>([]);
   let searchResults = $state<TransitStopSearchResult[]>([]);
   let query = $state('');
@@ -366,12 +370,22 @@
     mounted = true;
     sessionUnsubscribe = getNearbySession().subscribe(applySessionSnapshot);
     activate();
-    if (!preview && settings.locationServicesEnabled) void loadInitialLocation();
+  });
+
+  $effect.pre(() => {
+    // Release the shared session before the home preview's effects reactivate it.
+    if (preview) {
+      nearbyMapFullscreen = false;
+      showNetworkMap = false;
+      deactivate();
+    }
   });
 
   $effect(() => {
-    if (preview) deactivate();
-    else activate();
+    if (!preview) {
+      activate();
+      if (settings.locationServicesEnabled) void loadInitialLocation();
+    }
   });
 
   onDestroy(() => {
@@ -404,6 +418,7 @@
 
 <section
   class="nearby-surface"
+  class:viola={settings.design === 'viola'}
   bind:this={surfaceEl}
   aria-label={t.nearby ?? 'Nära dig'}
   aria-hidden={preview ? 'true' : undefined}
@@ -411,11 +426,12 @@
 >
   {#if boardStop}
     <div class="utility-panel board-panel" aria-hidden={preview || view !== 'board' ? 'true' : undefined} inert={preview || view !== 'board'}>
-    <header class="nearby-topbar">
+    <header class="nearby-topbar" style:--station-photo={`url("${stationPhoto}")`}>
       <button type="button" class="icon-button" onclick={returnToNearby} aria-label={t.back ?? 'Tillbaka'}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="topbar-copy"><h1>{boardStop.name}</h1></div>
+      {#if settings.design === 'viola'}<a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:R%C3%A5dhuset_metro_station_in_August_2019.jpg" target="_blank" rel="noopener">Foto: Frank Schulenburg / CC BY-SA 4.0</a>{/if}
       {@render headerActions()}
     </header>
     <div class="board-content">
@@ -431,6 +447,7 @@
               {#key boardMapAttempt}
                 <NearbyMap
                   active={!preview && view === 'board'}
+                  retainOnDeactivate
                   {location}
                   {boardStop}
                   label={t.nearbyMap ?? 'Karta över hållplatsen'}
@@ -519,11 +536,12 @@
     </div>
   {/if}
   <div class="utility-panel nearby-panel" aria-hidden={preview || view !== 'nearby' ? 'true' : undefined} inert={preview || view !== 'nearby'}>
-    <header class="nearby-topbar">
+    <header class="nearby-topbar" style:--station-photo={`url("${stationPhoto}")`}>
       <button type="button" class="icon-button" onclick={onBack} aria-label={t.backToPages ?? 'Tillbaka till sidorna'}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="topbar-copy"><h1>{t.nearbyTitle ?? 'Hållplatser nära dig'}</h1></div>
+      {#if settings.design === 'viola'}<a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:R%C3%A5dhuset_metro_station_in_August_2019.jpg" target="_blank" rel="noopener">Foto: Frank Schulenburg / CC BY-SA 4.0</a>{/if}
       {@render headerActions()}
     </header>
     {#if hasLocation && locationEnabled}
@@ -540,7 +558,8 @@
       <svelte:boundary>
         {#key nearbyMapAttempt}
           <NearbyMap
-            active={!preview && view === 'nearby'}
+            active={(!preview || prepareMap) && view === 'nearby'}
+            retainOnDeactivate
             {location}
             stops={displayedStops}
             {selectedId}
@@ -597,7 +616,7 @@
               <span class="station-mode" aria-hidden="true">
                 <TransportIcon type={getTransportType(stop.modes[0])} size={20} />
               </span>
-              <span class="station-main"><span class="station-title"><strong>{stop.name}</strong>{#if stopDistance(stop)}<span class="station-meta">{stopDistance(stop)}</span>{/if}</span><span class="station-preview" class:muted={previewState.state !== 'ready'}>{#if previewState.state === 'ready'}{#each previewState.departures as departure (departure.id)}<StationDepartureCard variant="preview" destination={departure.destination} line={departure.line} transportType={getTransportType(departure.transportMode)} scheduledTime={departure.scheduledTime} countdown={departureLabel(departure)} countdownColor={departureCountdownColor(departure)} />{/each}{:else if previewState.state === 'loading'}<i class="preview-skeleton"></i><i class="preview-skeleton"></i>{:else if previewState.state === 'empty'}{t.noDeparturesAvailable ?? 'Inga kommande avgångar'}{:else}{t.departuresUnavailable ?? 'Avgångar kunde inte läsas in'}{/if}</span></span>
+              <span class="station-main"><span class="station-title"><strong>{stop.name}</strong>{#if stopDistance(stop)}<span class="station-meta">{stopDistance(stop)}</span>{/if}</span><span class="station-preview" class:muted={previewState.state !== 'ready'} class:preview-empty={previewState.state === 'empty'} class:preview-unavailable={previewState.state === 'unavailable'}>{#if previewState.state === 'ready'}{#each previewState.departures as departure (departure.id)}<StationDepartureCard variant="preview" destination={departure.destination} line={departure.line} transportType={getTransportType(departure.transportMode)} scheduledTime={departure.scheduledTime} countdown={departureLabel(departure)} countdownColor={departureCountdownColor(departure)} />{/each}{:else if previewState.state === 'loading'}<i class="preview-skeleton"></i><i class="preview-skeleton"></i><i class="preview-skeleton"></i>{:else if previewState.state === 'empty'}{t.noDeparturesAvailable ?? 'Inga kommande avgångar'}{:else}{t.departuresUnavailable ?? 'Avgångar kunde inte läsas in'}{/if}</span></span>
               <svg class="station-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           {/each}
@@ -647,7 +666,7 @@
   .station-list { display: grid; gap: 2px; padding: 0 16px; }.departure-list { display: grid; gap: 8px; padding: 0 16px; }.station-card, .departure-card { display: grid; grid-template-columns: 32px minmax(0, 1fr) 18px; gap: 10px; align-items: start; width: 100%; min-height: 0; padding: 12px 0; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; }.station-card { cursor: pointer; transition: background-color 120ms ease-out, transform 120ms ease-out; -webkit-tap-highlight-color: transparent; }.station-mode { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-emphasis); color: var(--text); }.station-main { display: grid; gap: 7px; min-width: 0; }.station-title { display: flex; align-items: baseline; gap: 7px; min-width: 0; }.station-main strong { overflow: hidden; color: var(--text); font-size: 17px; font-weight: 720; letter-spacing: -.025em; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }.station-main .station-meta { flex: 0 0 auto; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }.station-main .station-preview { display: grid; grid-template-rows: repeat(2, 29px); min-width: 0; min-height: 58px; overflow: hidden; border-radius: 10px; background: var(--surface-emphasis); color: var(--text); }.station-main .station-preview :global(.departure-preview) { height: 29px; padding: 0 9px; border-top-color: var(--border); }.station-main .station-preview :global(.departure-preview:first-child) { border-top: 0; }.station-main .station-preview :global(.preview-line) { min-width: 23px; height: 19px; padding: 0 4px; border-radius: 6px; background: var(--surface); color: var(--text); font-size: 10px; }.station-main .station-preview :global(.preview-destination) { color: var(--text-secondary); font-size: 12px; font-weight: 650; }.station-main .station-preview :global(.preview-countdown) { color: var(--text); font-size: 13px; }.station-main .muted { color: var(--text-muted); }.preview-skeleton { display: block; width: min(150px, 72%); height: 7px; margin-left: 10px; align-self: center; border-radius: var(--radius-full); background: var(--surface); }.station-chevron { width: 18px; height: 18px; margin-top: 6px; color: var(--text-muted); }
   .state-panel, .detail-map-empty { display: grid; place-items: center; gap: 8px; margin: 8px 16px; padding: 24px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-secondary); text-align: center; }.state-panel strong { color: var(--text); font-size: 15px; }.state-panel button, .detail-map-empty button { min-height: 44px; padding: 0 13px; border: 0; border-radius: 12px; background: var(--accent); color: var(--text-on-accent); font-weight: 700; }.state-panel svg, .detail-map-empty svg { width: 24px; height: 24px; }
   .state-panel details { max-width: 100%; color: var(--text-secondary); font-size: 12px; }.state-panel summary { cursor: pointer; }.state-panel details button { margin-top: 8px; }
-  .board-status { margin: 0 16px 8px; color: var(--text-secondary); font-size: 12px; }.board-status button { min-height: 32px; margin-left: 8px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; }.board-disruption { margin: 0 16px 8px; padding: 9px 10px; border-left: 3px solid var(--accent); background: var(--surface-hover); color: var(--text-secondary); font-size: 12px; }
+  .board-status { margin: 0 16px 8px; color: var(--text-secondary); font-size: 12px; }.board-status button { min-height: 32px; margin-left: 8px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; }.board-disruption { margin: 0 16px 8px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-hover); color: var(--text-secondary); font-size: 12px; }
   .board-summary { display: flex; align-items: end; gap: 18px; flex: 0 0 auto; padding: 14px 16px 10px; }.board-summary > div { display: grid; gap: 3px; }.summary-label { color: var(--text-secondary); font-size: 12px; }.board-summary strong { font-size: 15px; }.detail-map-shell { position: relative; height: clamp(180px, 24dvh, 240px); min-height: 180px; flex: 0 0 clamp(180px, 24dvh, 240px); margin: 0 16px 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-emphasis); }.map-distance-label { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-secondary); font-size: 12px; }.map-distance-label strong { color: var(--text); font-size: 12px; }
   .station-board-departure { display: block; min-height: 0; padding: 0; overflow: hidden; }.departure-skeleton, .station-skeleton { min-height: 68px; border: 1px solid var(--border); border-radius: 12px; background: linear-gradient(90deg, var(--bg), var(--surface), var(--bg)); animation: nearby-shimmer 1.3s ease-in-out infinite; animation-delay: calc(var(--i) * 80ms); }.departure-skeleton { min-height: 110px; }
   .station-board-panel { margin: 0 16px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }.station-board-panel .departure-card { border: 0; border-radius: 0; }
@@ -664,4 +683,32 @@
   @media (prefers-reduced-motion: reduce) { .departure-skeleton, .station-skeleton { animation: none; opacity: .7; } }
   @media (prefers-reduced-motion: reduce) { .map-skeleton { transition: none; } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Viola extends the shared layout without changing Classic. */
+  .nearby-surface.viola {
+    font-family: 'Viola', sans-serif;
+.nearby-topbar { position: relative; display: flex; align-items: flex-start; gap: 12px; flex: 0 0 auto; min-height: 150px; padding: calc(18px + env(safe-area-inset-top)) 16px 16px; overflow: hidden; background: #554033 var(--station-photo) center 48% / cover no-repeat; color: #fff8ee; }
+.nearby-topbar::before { position: absolute; inset: 0; content: ''; background: linear-gradient(90deg, rgba(28,20,15,.68), rgba(28,20,15,.08)), linear-gradient(0deg, rgba(28,20,15,.42), transparent 75%); }
+.nearby-topbar > * { position: relative; z-index: 1; }
+.icon-button { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid rgba(255,248,238,.28); border-radius: 14px; background: #30271F; color: #fff8ee; }
+.photo-credit { position: absolute; left: 72px; bottom: 8px; color: rgba(255,248,238,.82); font-size: 9px; text-decoration: underline; text-underline-offset: 2px; }
+.topbar-copy h1 { margin: 0; overflow: hidden; color: #fff8ee; font-size: 23px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.header-actions { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+.header-icon-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px; margin: 0; border: 1px solid rgba(255,248,238,.25); border-radius: 50%; background: #30271F; color: #fff8ee; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, transform .12s ease; }
+@media (max-width: 360px) { .nearby-topbar { flex-wrap: wrap; gap: 8px; }.topbar-copy { order: 3; flex: 0 0 calc(100% - 56px); margin-left: 56px; }.header-actions { order: 2; margin-left: auto; } }
+.map-wrap { position: relative; height: clamp(220px, 34dvh, 300px); flex: 0 0 auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 24px; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); box-shadow: 0 8px 24px var(--shadow-tint); --map-control-safe-top: env(safe-area-inset-top, 0px); }
+.nearby-map-expand { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--surface-elevated); color: var(--accent); box-shadow: 0 3px 12px var(--shadow-tint); cursor: pointer; }
+.map-skeleton { position: absolute; inset: 0; z-index: 1; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+.station-list { display: grid; gap: 9px; padding: 0 16px 100px; }
+.departure-list { display: grid; gap: 8px; padding: 0 16px 100px; }
+.station-card, .departure-card { display: grid; grid-template-columns: 32px minmax(0, 1fr) 18px; gap: 10px; align-items: start; width: 100%; min-height: 0; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 20px; background: var(--surface); color: var(--text); text-align: left; box-shadow: 0 3px 12px var(--shadow-tint); }
+.station-card.selected { border-color: var(--accent); background: color-mix(in srgb, var(--surface) 88%, var(--accent)); }
+.station-mode { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 1px; color: var(--accent); }
+.station-main .station-preview { display: grid; grid-template-rows: repeat(3, 31px); min-width: 0; min-height: 93px; overflow: hidden; background: transparent; color: var(--text); }
+.station-main .station-preview :global(.departure-preview) { height: 31px; padding: 0 8px; border-top-color: color-mix(in srgb, var(--border) 70%, transparent); }
+.station-main .station-preview :global(.preview-line) { min-width: 25px; height: 21px; padding: 0 5px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); font-size: 11px; }
+.station-main .station-preview :global(.preview-destination) { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.station-main .station-preview.preview-empty, .station-main .station-preview.preview-unavailable { display: block; min-height: 0; padding: 9px 10px; color: var(--text-secondary); font-size: 12px; line-height: 1.35; }
+.preview-skeleton { display: block; width: min(150px, 72%); height: 7px; margin-left: 10px; align-self: center; border-radius: var(--radius-full); background: var(--surface-emphasis); }
+  }
 </style>

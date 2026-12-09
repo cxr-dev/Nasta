@@ -47,4 +47,50 @@ test.describe('theme preferences', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await expect.poll(() => page.locator('html').getAttribute('data-theme')).toBe('light');
   });
+
+  test('switches Classic and Viola in Settings and retains the choice after reload', { tag: "@mobile-core" }, async ({ page }) => {
+    const root = page.locator('html');
+    const activePage = page.locator('.page-slot:not([aria-hidden="true"])');
+    await expect(root).toHaveAttribute('data-design', 'classic');
+    await expect(activePage.locator('h1')).toHaveText('Arbete');
+    await expect(page.locator('.primary-dock')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Themes' }).click();
+    await page.getByRole('button', { name: /^Viola / }).click();
+    await page.getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect(root).toHaveAttribute('data-design', 'viola');
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await expect(activePage.locator('h1')).toContainText('at your pace.');
+    await expect(page.locator('.primary-dock')).toBeVisible();
+    await page.reload();
+    await expect(root).toHaveAttribute('data-design', 'viola');
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Themes' }).click();
+    await expect(page.getByRole('button', { name: /^Viola / })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: /^Classic / }).click();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await expect(activePage.locator('h1')).toHaveText('Arbete');
+    await expect(page.locator('.primary-dock')).toHaveCount(0);
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await expect.poll(() => root.evaluate(el => getComputedStyle(el).getPropertyValue('--bg').trim())).toBe('#111211');
+  });
+
+  test('Viola follows System appearance and keeps saved pages reachable', { tag: "@mobile-core" }, async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Themes' }).click();
+    await page.getByRole('button', { name: /^Viola / }).click();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.locator('.primary-dock').getByRole('button', { name: 'Nearby' }).click();
+    await expect(page.locator('.nearby-surface')).toBeVisible();
+    await page.locator('.primary-dock').getByRole('button', { name: 'Departures' }).click();
+    await expect(page.locator('.page-slot:not([aria-hidden="true"]) h1')).toContainText('Stockholm');
+    await page.locator('.primary-dock').getByRole('button', { name: 'Manage pages' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 });

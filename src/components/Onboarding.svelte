@@ -82,7 +82,7 @@
   .onboarding {
     position: fixed;
     inset: 0;
-    background: linear-gradient(160deg, #f3f4f6, #e5e7eb);
+    background: var(--bg);
     display: grid;
     place-items: center;
     padding: 20px;
@@ -95,6 +95,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: 22px;
+    box-shadow: 0 18px 60px var(--shadow-tint);
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -124,7 +125,7 @@
     font-family: inherit;
     cursor: pointer;
     background: var(--accent);
-    color: var(--bg);
+    color: var(--text-on-accent);
     border-color: var(--accent);
   }
 
@@ -154,6 +155,7 @@
     flex-direction: column;
     gap: 6px;
     font-size: 14px;
+    background: var(--surface-emphasis);
   }
 
 </style>

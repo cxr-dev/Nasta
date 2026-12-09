@@ -1,4 +1,5 @@
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type DesignPreference = 'classic' | 'viola';
 export type ResolvedTheme = 'light' | 'dark';
 
 type ThemeTokens = Record<string, string>;
@@ -101,6 +102,88 @@ const DARK_TOKENS: ThemeTokens = {
   '--journey-secondary': '#7AC9A4',
 };
 
+const VIOLA_LIGHT_TOKENS: ThemeTokens = {
+  '--bg': '#FAF4E9',
+  '--surface': '#FFFBF4',
+  '--surface-emphasis': '#F0E4D3',
+  '--surface-elevated': '#FFFCF6',
+  '--surface-hover': '#F5E9D9',
+  '--surface-pressed': '#EADAC6',
+  '--accent': '#B7350A',
+  '--accent-subtle': 'rgba(183,53,10,0.10)',
+  '--text': '#30271F',
+  '--text-secondary': '#5C5147',
+  '--text-muted': '#6B5F54',
+  '--text-ghost': '#806F61',
+  '--text-decorative': '#806F61',
+  '--text-on-accent': '#FFFFFF',
+  '--text-bg': '#30271F',
+  '--text-secondary-bg': '#5C5147',
+  '--text-muted-bg': '#6B5F54',
+  '--border': '#E1D3C1',
+  '--border-strong': '#CBB79F',
+  '--border-subtle': '#E9DDCD',
+  '--shadow-tint': 'rgba(67,42,24,0.14)',
+  '--status-on-time': '#30271F',
+  '--status-on-time-bg': 'transparent',
+  '--status-delayed': '#956B12',
+  '--status-delayed-bg': '#FFF7E2',
+  '--status-cancelled': '#A94848',
+  '--status-cancelled-bg': '#FFF0EF',
+  '--status-info': '#356A86',
+  '--status-info-bg': '#EEF7FA',
+  '--journey-primary': '#B7350A',
+  '--journey-on-primary': '#FFFFFF',
+  '--journey-map-bg': '#F0E4D3',
+  '--journey-map-water': '#C9D7DC',
+  '--journey-map-road': '#FFF9F1',
+  '--journey-map-quiet': '#D9C6AD',
+  '--journey-secondary': '#55744F',
+  '--departure-ticket': '#FA531D',
+  '--departure-ticket-text': '#301006',
+};
+
+const VIOLA_DARK_TOKENS: ThemeTokens = {
+  '--bg': '#171411',
+  '--surface': '#211C18',
+  '--surface-emphasis': '#2B241F',
+  '--surface-elevated': '#312821',
+  '--surface-hover': '#332921',
+  '--surface-pressed': '#3D2F25',
+  '--accent': '#FF9A70',
+  '--accent-subtle': 'rgba(255,154,112,0.16)',
+  '--text': '#FFF5E9',
+  '--text-secondary': '#D5C3B1',
+  '--text-muted': '#B9A795',
+  '--text-ghost': '#9E8A78',
+  '--text-decorative': '#9E8A78',
+  '--text-on-accent': '#28150E',
+  '--text-bg': '#FFF5E9',
+  '--text-secondary-bg': '#D5C3B1',
+  '--text-muted-bg': '#B9A795',
+  '--border': '#4A3B30',
+  '--border-strong': '#695544',
+  '--border-subtle': '#3B3028',
+  '--shadow-tint': 'rgba(0,0,0,0.38)',
+  '--status-on-time': '#FFF5E9',
+  '--status-on-time-bg': 'transparent',
+  '--status-delayed': '#E8BE70',
+  '--status-delayed-bg': '#392D1C',
+  '--status-cancelled': '#F08C84',
+  '--status-cancelled-bg': '#3D2421',
+  '--status-info': '#A8CDD2',
+  '--status-info-bg': '#203236',
+  '--journey-primary': '#FF9A70',
+  '--journey-on-primary': '#28150E',
+  '--journey-map-bg': '#2A241F',
+  '--journey-map-water': '#273A3D',
+  '--journey-map-road': '#55463A',
+  '--journey-map-quiet': '#756552',
+  '--journey-secondary': '#A6C390',
+  '--departure-ticket': '#9F351B',
+  '--departure-ticket-text': '#FFF8EE',
+};
+
 const TOKENS: Record<ResolvedTheme, ThemeTokens> = {
   light: LIGHT_TOKENS,
   dark: DARK_TOKENS,
@@ -115,40 +198,52 @@ export function getSystemPrefersDark(): boolean {
 }
 
 /** Apply the small, hand-authored semantic palette to the document root. */
-export function applyTheme(theme: ResolvedTheme): void {
+export function applyTheme(theme: ResolvedTheme, design: DesignPreference = 'classic'): void {
   const resolved = theme === 'dark' ? 'dark' : 'light';
   const root = document.documentElement;
+  const tokens = design === 'viola'
+    ? (resolved === 'dark' ? VIOLA_DARK_TOKENS : VIOLA_LIGHT_TOKENS)
+    : TOKENS[resolved];
+  root.dataset.design = design;
   root.dataset.theme = resolved;
+  root.style.backgroundColor = tokens['--bg'];
+  root.style.setProperty('--radius-sm', design === 'viola' ? '10px' : '8px');
+  root.style.setProperty('--radius-md', design === 'viola' ? '16px' : '12px');
+  root.style.setProperty('--radius-lg', design === 'viola' ? '22px' : '14px');
+  root.style.setProperty('--departure-ticket', tokens['--departure-ticket'] ?? tokens['--surface']);
+  root.style.setProperty('--departure-ticket-text', tokens['--departure-ticket-text'] ?? tokens['--text']);
   root.style.colorScheme = resolved;
 
-  for (const [name, value] of Object.entries(TOKENS[resolved])) {
+  for (const [name, value] of Object.entries(tokens)) {
     root.style.setProperty(name, value);
   }
 
   // Existing components use these names for domain states. Keep them as
   // explicit aliases while the domain model remains info/warning/critical.
-  root.style.setProperty('--color-success', TOKENS[resolved]['--status-on-time']);
-  root.style.setProperty('--color-success-subtle', TOKENS[resolved]['--status-on-time-bg']);
-  root.style.setProperty('--color-success-bg', TOKENS[resolved]['--status-on-time-bg']);
-  root.style.setProperty('--color-warning', TOKENS[resolved]['--status-delayed']);
-  root.style.setProperty('--color-warning-subtle', TOKENS[resolved]['--status-delayed-bg']);
-  root.style.setProperty('--color-warning-bg', TOKENS[resolved]['--status-delayed-bg']);
-  root.style.setProperty('--color-critical', TOKENS[resolved]['--status-cancelled']);
-  root.style.setProperty('--color-critical-subtle', TOKENS[resolved]['--status-cancelled-bg']);
-  root.style.setProperty('--color-critical-bg', TOKENS[resolved]['--status-cancelled-bg']);
-  root.style.setProperty('--color-error', TOKENS[resolved]['--status-cancelled']);
-  root.style.setProperty('--color-error-subtle', TOKENS[resolved]['--status-cancelled-bg']);
-  root.style.setProperty('--color-error-bg', TOKENS[resolved]['--status-cancelled-bg']);
-  root.style.setProperty('--color-info', TOKENS[resolved]['--status-info']);
-  root.style.setProperty('--color-info-subtle', TOKENS[resolved]['--status-info-bg']);
-  root.style.setProperty('--color-info-bg', TOKENS[resolved]['--status-info-bg']);
+  root.style.setProperty('--color-success', tokens['--status-on-time']);
+  root.style.setProperty('--color-success-subtle', tokens['--status-on-time-bg']);
+  root.style.setProperty('--color-success-bg', tokens['--status-on-time-bg']);
+  root.style.setProperty('--color-warning', tokens['--status-delayed']);
+  root.style.setProperty('--color-warning-subtle', tokens['--status-delayed-bg']);
+  root.style.setProperty('--color-warning-bg', tokens['--status-delayed-bg']);
+  root.style.setProperty('--color-critical', tokens['--status-cancelled']);
+  root.style.setProperty('--color-critical-subtle', tokens['--status-cancelled-bg']);
+  root.style.setProperty('--color-critical-bg', tokens['--status-cancelled-bg']);
+  root.style.setProperty('--color-error', tokens['--status-cancelled']);
+  root.style.setProperty('--color-error-subtle', tokens['--status-cancelled-bg']);
+  root.style.setProperty('--color-error-bg', tokens['--status-cancelled-bg']);
+  root.style.setProperty('--color-info', tokens['--status-info']);
+  root.style.setProperty('--color-info-subtle', tokens['--status-info-bg']);
+  root.style.setProperty('--color-info-bg', tokens['--status-info-bg']);
 
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = TOKENS[resolved]['--bg'];
+  if (meta) meta.content = tokens['--bg'];
 }
 
-export function previewStyle(theme: ResolvedTheme): string {
-  const tokens = TOKENS[theme];
+export function previewStyle(theme: ResolvedTheme, design: DesignPreference = 'classic'): string {
+  const tokens = design === 'viola'
+    ? (theme === 'dark' ? VIOLA_DARK_TOKENS : VIOLA_LIGHT_TOKENS)
+    : TOKENS[theme];
   return [
     `--preview-bg:${tokens['--bg']}`,
     `--preview-surface:${tokens['--surface']}`,

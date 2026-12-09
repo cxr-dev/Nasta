@@ -17,6 +17,7 @@ const settings: Settings = {
   refreshInterval: 30000,
   hasSwipedRoutes: false,
   theme: 'dark',
+  design: 'classic',
   language: 'en',
   disruptionAlertsEnabled: true,
   disruptionSeverityThreshold: 'warning',
@@ -55,6 +56,15 @@ function page(id: string, segmentIds: string[] = []): Page {
 function backupDocument() {
   return createBackupDocument([page('work')], settings, new Date('2026-08-11T10:00:00.000Z'));
 }
+
+it('imports old backups as Classic and preserves Viola in new backups', () => {
+  const old = JSON.parse(JSON.stringify(backupDocument()));
+  delete old.settings.design;
+  expect(parseBackupDocument(old).settings.design).toBe('classic');
+  const viola = createBackupDocument([], { ...settings, design: 'viola' });
+  expect(parseBackupDocument(viola).settings).toMatchObject({ design: 'viola', theme: 'dark' });
+  expect(() => parseBackupDocument({ ...viola, settings: { ...viola.settings, design: 'unknown' } })).toThrow();
+});
 
 afterEach(() => {
   vi.useRealTimers();

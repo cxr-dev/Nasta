@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
           // Exclude events-data.json from precache — it's served via runtimeCaching below
           // with NetworkFirst so the SW always picks up fresh data from the daily rebuild
           // without waiting for a SW update cycle.
-          globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,woff}"],
+          globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,woff}", "assets/radhuset-*.webp"],
           globIgnores: [
             "**/version.json",
             "**/assets/opening_hours.esm-*.js",

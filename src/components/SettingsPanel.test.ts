@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import SettingsPanel from './SettingsPanel.svelte';
-import { getSettings, setLocationServicesEnabled, setWalkingEtaEnabled } from '../stores/settingsStore.svelte';
+import { getSettings, setDesign, setTheme, setLocationServicesEnabled, setWalkingEtaEnabled } from '../stores/settingsStore.svelte';
 import { createBackupDocument } from '../services/backup';
 import { setLocale } from '../stores/localeStore.svelte';
 
@@ -24,6 +24,8 @@ vi.mock('../services/geo', () => ({
 
 beforeEach(() => {
   setLocale('sv');
+  setDesign('classic');
+  setTheme('system');
   setLocationServicesEnabled(false);
   setWalkingEtaEnabled(false);
   mockExportBackupDocument.mockResolvedValue('downloaded');
@@ -163,10 +165,24 @@ describe('SettingsPanel location controls', () => {
 
     await fireEvent.click(getByRole('tab', { name: 'Teman' }));
 
-    expect(getByRole('heading', { name: 'Temainställningar' })).toBeTruthy();
+    expect(getByRole('heading', { name: 'Design' })).toBeTruthy();
+    expect(getByRole('heading', { name: 'Utseende' })).toBeTruthy();
     expect(getByText('Följ enhetens inställning')).toBeTruthy();
-    expect(container.querySelectorAll('.theme-choice-description')).toHaveLength(1);
+    expect(container.querySelectorAll('.theme-choice-description')).toHaveLength(3);
     expect(container.querySelectorAll('.theme-description')).toHaveLength(0);
+  });
+
+  it('switches designs independently of the appearance and persists both', async () => {
+    const { getByRole } = render(SettingsPanel, { props: { isOpen: true, onClose: vi.fn() } });
+    await fireEvent.click(getByRole('tab', { name: 'Teman' }));
+    const viola = getByRole('button', { name: /^Viola / });
+    await fireEvent.click(viola);
+    await fireEvent.click(getByRole('button', { name: 'Mörkt' }));
+    expect(getSettings()).toMatchObject({ design: 'viola', theme: 'dark' });
+    expect(viola.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(getByRole('button', { name: /^Klassisk / }));
+    expect(getSettings()).toMatchObject({ design: 'classic', theme: 'dark' });
+    expect(JSON.parse(localStorage.getItem('nasta_settings')!)).toMatchObject({ design: 'classic', theme: 'dark' });
   });
 
   it('previews a valid backup in an inline labelled region with a safe cancel action', async () => {

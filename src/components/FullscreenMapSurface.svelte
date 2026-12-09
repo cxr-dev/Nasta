@@ -78,7 +78,9 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && fullscreen) close();
+    if (!fullscreen) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') close();
   }
 
   function stopTouchPropagation(event: TouchEvent) {

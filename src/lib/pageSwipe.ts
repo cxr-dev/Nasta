@@ -14,7 +14,7 @@ const HORIZONTAL_RATIO = 1.2;
 const COMMIT_FRACTION = 0.33;
 const COMMIT_VELOCITY = 0.45;
 const VELOCITY_WINDOW_MS = 80;
-const SPRING_OMEGA = 48 / 1_000;
+const SPRING_OMEGA = 64 / 1_000;
 const MAX_RELEASE_VELOCITY = 2.5;
 
 export function pageSwipeIntent(deltaX: number, deltaY: number): PageSwipeIntent {

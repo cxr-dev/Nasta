@@ -167,6 +167,11 @@
     font-size: 12px;
     font-weight: 600;
   }
+  :global(html[data-design='viola']) .route-stops-title {
+    font-family: 'Viola', sans-serif;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
   .stop-list {
     position: relative;
     display: flex;

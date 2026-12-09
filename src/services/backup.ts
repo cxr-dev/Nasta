@@ -72,6 +72,7 @@ function isSettings(value: unknown): value is Settings {
     typeof value.refreshInterval === 'number' &&
     typeof value.hasSwipedRoutes === 'boolean' &&
     isEnum(value.theme, themes) &&
+    (value.design === undefined || isEnum(value.design, ['classic', 'viola'])) &&
     isEnum(value.language, languages) &&
     typeof value.disruptionAlertsEnabled === 'boolean' &&
     isEnum(value.disruptionSeverityThreshold, thresholds) &&
@@ -211,7 +212,9 @@ export function parseBackupDocument(value: unknown): BackupDocument {
   if (!Array.isArray(value.pages) || !value.pages.every(isPage) || !isSettings(value.settings)) {
     throw new BackupFormatError('Backup data is incomplete or invalid');
   }
-  return clone(value as BackupDocument);
+  const document = clone(value as BackupDocument);
+  document.settings.design ??= 'classic';
+  return document;
 }
 
 export function summarizePages(pages: Page[]): BackupCounts {

@@ -64,5 +64,27 @@ describe('static theme tokens', () => {
   it('creates a compact preview style for the picker', () => {
     expect(previewStyle('light')).toContain('--preview-bg:#F7F7F5');
     expect(previewStyle('dark')).toContain('--preview-bg:#111211');
+    expect(previewStyle('light', 'viola')).toContain('--preview-bg:#FAF4E9');
+    expect(previewStyle('dark', 'viola')).toContain('--preview-bg:#171411');
+  });
+
+  it('restores every Classic token after switching away from Viola', () => {
+    applyTheme('light');
+    const classic = document.documentElement.style.cssText;
+    applyTheme('dark', 'viola');
+    expect(document.documentElement.dataset.design).toBe('viola');
+    expect(document.documentElement.style.getPropertyValue('--radius-lg')).toBe('22px');
+    applyTheme('light', 'classic');
+    expect(document.documentElement.dataset.design).toBe('classic');
+    expect(document.documentElement.style.cssText).toBe(classic);
+    expect(document.documentElement.style.getPropertyValue('--radius-lg')).toBe('14px');
+  });
+
+  it.each(['light', 'dark'] as const)('Viola %s has readable text and ticket colors', theme => {
+    applyTheme(theme, 'viola');
+    const token = (name: string) => document.documentElement.style.getPropertyValue(name);
+    expect(wcagContrast(token('--bg'), token('--text'))).toBeGreaterThanOrEqual(4.5);
+    expect(wcagContrast(token('--accent'), token('--text-on-accent'))).toBeGreaterThanOrEqual(4.5);
+    expect(wcagContrast(token('--departure-ticket'), token('--departure-ticket-text'))).toBeGreaterThanOrEqual(4.5);
   });
 });

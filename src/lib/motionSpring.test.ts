@@ -24,6 +24,17 @@ function makeClock(): FrameClock & { step(ms?: number): void; pending(): number 
 }
 
 describe('motion spring', () => {
+  it('finishes a screen transition within 200ms even when a frame is delayed', () => {
+    const clock = makeClock();
+    let rests = 0;
+    const spring = createMotionSpring({ clock, initial: 0, onFrame: () => {}, onRest: () => { rests += 1; } });
+    spring.retarget(390);
+    clock.step(200);
+    expect(spring.read()).toEqual({ position: 390, velocity: 0 });
+    expect(rests).toBe(1);
+    expect(clock.pending()).toBe(0);
+  });
+
   it('retargets from its live velocity without a second RAF loop', () => {
     const clock = makeClock();
     const frames: number[] = [];

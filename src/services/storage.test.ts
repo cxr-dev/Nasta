@@ -82,11 +82,24 @@ describe("storage service", () => {
   });
 
   describe("settings", () => {
+    it("keeps existing users on Classic without changing their appearance", () => {
+      localStorage.setItem("nasta_settings", JSON.stringify({ theme: "dark" }));
+      expect(loadSettings()).toMatchObject({ design: "classic", theme: "dark" });
+    });
+
+    it("preserves Viola and normalizes unknown designs", () => {
+      localStorage.setItem("nasta_settings", JSON.stringify({ design: "viola", theme: "light" }));
+      expect(loadSettings()).toMatchObject({ design: "viola", theme: "light" });
+      localStorage.setItem("nasta_settings", JSON.stringify({ design: "unknown", theme: "system" }));
+      expect(loadSettings()).toMatchObject({ design: "classic", theme: "system" });
+    });
+
     it("returns default settings when none stored", () => {
       expect(loadSettings()).toEqual({
         refreshInterval: 30000,
         hasSwipedRoutes: false,
         theme: "system",
+        design: "classic",
         language: "auto",
         disruptionAlertsEnabled: true,
         disruptionSeverityThreshold: "warning",
@@ -152,6 +165,7 @@ describe("storage service", () => {
         refreshInterval: 60000,
         hasSwipedRoutes: true,
         theme: "light",
+        design: "classic",
         language: "en" as const,
         disruptionAlertsEnabled: true,
         disruptionSeverityThreshold: "critical" as const,

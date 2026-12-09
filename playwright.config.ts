@@ -28,6 +28,11 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      name: "firefox",
+      testMatch: /(?:journey-scroll|theme-preferences|saved-card-actions|viola-layout)\.spec\.ts/,
+      use: { ...devices["Desktop Firefox"] },
+    },
+    {
       name: "mobile-safari",
       testMatch: /.*\.spec\.ts/,
       grep: /mobile-(?:compat|critical)\.spec|location-lifecycle\.spec|native-motion\.spec|@mobile-core/,

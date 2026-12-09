@@ -170,13 +170,14 @@
   });
   let nearbySurfaceModule: Promise<typeof import('./components/NearbySurface.svelte')> | null = null;
   let nearbySurfaceAttempt = $state(0);
+  let nearbyVisited = $state(false);
   let showNearby = $derived(utilityView !== 'pages');
   let deckDestinations = $derived(buildDeckDestinations(
     pages.map((candidate) => candidate.id),
     retainedBoardStop?.id ?? null,
   ));
   let deckPageSlots = $derived.by(() => {
-    const committed = activeDeckPosition();
+    const committed = pagePosition(activePageId ?? '');
     const positions = new Set([Math.floor(deckPresentation), Math.ceil(deckPresentation), committed]);
     return [...positions]
       .filter((position) => position >= 0 && position < pages.length)
@@ -186,7 +187,7 @@
         active: utilityView === 'pages' && pages[position].id === activePageId,
       }));
   });
-  let nearbyMounted = $derived(showNearby || (
+  let nearbyMounted = $derived(nearbyVisited || showNearby || (
     Math.floor(deckPresentation) === getPages().length - 1
     && (pageSwipeDragging || pageSwipeSettling)
   ));
@@ -319,10 +320,11 @@
   $effect(() => {
     const s = getSettings();
     const preference = s.theme ?? 'system';
+    const design = s.design;
     const media = typeof window !== 'undefined'
       ? window.matchMedia('(prefers-color-scheme: dark)')
       : null;
-    const updateTheme = () => applyTheme(resolveTheme(preference, media?.matches ?? false));
+    const updateTheme = () => applyTheme(resolveTheme(preference, media?.matches ?? false), design);
 
     updateTheme();
     if (media && preference === 'system') {
@@ -591,12 +593,6 @@
     if (result.shouldRefresh) void refreshSavedJourneys(page, true);
   }
 
-  function activeDeckPosition() {
-    const destination = activeDeckDestination();
-    const position = deckDestinationIndex(deckDestinations, destination);
-    return Math.max(0, position);
-  }
-
   function activeDeckDestination(): DeckDestination {
     if (utilityView === 'board' && retainedBoardStop) {
       return { kind: 'board', stopId: retainedBoardStop.id };
@@ -690,6 +686,7 @@
         applyDeckTransforms();
       },
       onCommit: (commit) => {
+        if (commit.to.kind !== 'page') nearbyVisited = true;
         applyDestination(commit.to);
         syncDeckHistory(commit);
         showPageIndicator();
@@ -1310,6 +1307,10 @@ function closeSettingsPanel() {
               onJourneyAction={handleJourneyAction}
               onSavedCardAction={handleSavedCardAction}
               onMoveSegment={handleMoveSegment}
+              nearbySession={nearbySession}
+              nearbyPreviewActive={slot.active}
+              onOpenNearby={() => navigateDeckTo(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}
+              onSelectNearbyStation={handleStationSelection}
             />
             </div>
           {/each}
@@ -1327,7 +1328,6 @@ function closeSettingsPanel() {
         aria-hidden={showNearby ? undefined : 'true'}
         inert={!showNearby}
       >
-        {#if showNearby}
           {#key nearbySurfaceAttempt}
             {#await loadNearbySurface()}
               <div class="nearby-preview-shell" aria-hidden="true">
@@ -1347,6 +1347,8 @@ function closeSettingsPanel() {
                 boardStop={retainedBoardStop}
                 view={utilityView === 'board' ? 'board' : 'nearby'}
                 session={nearbySession}
+                preview={!showNearby}
+                prepareMap={pageSwipeSettling}
               />
             {:catch}
               <div class="nearby-preview-shell nearby-load-fallback">
@@ -1355,15 +1357,6 @@ function closeSettingsPanel() {
               </div>
             {/await}
           {/key}
-        {:else}
-          <div class="nearby-preview-shell" aria-hidden="true">
-            <div class="nearby-preview-header"><span></span><div><i></i><b></b></div><span></span></div>
-            <div class="nearby-preview-map"></div>
-            <div class="nearby-preview-search"></div>
-            <div class="nearby-preview-card"></div>
-            <div class="nearby-preview-card"></div>
-          </div>
-        {/if}
       </div>
     {/if}
 
@@ -1480,6 +1473,23 @@ function closeSettingsPanel() {
         {/snippet}
       </Sheet>
     {/if}
+
+    {#if getSettings().design === 'viola' && pages.length > 0 && !editing && !showSettings && !quickAddPresenting && !activeFeatureContext}
+      <nav class="primary-dock" aria-label={t.pageNavigation ?? 'Navigation'}>
+        <button type="button" class:active={utilityView === 'pages'} aria-label={t.departuresSection} aria-current={utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(pagePosition(activePageId ?? ''))}>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>{t.departuresSection ?? 'Avgångar'}</span>
+        </button>
+        <button type="button" class:active={utilityView !== 'pages'} aria-label={t.nearby} aria-current={utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>{t.nearby ?? 'Nära'}</span>
+        </button>
+        <button type="button" onclick={toggleEdit} aria-label={t.managePages}>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <span>{t.managePages}</span>
+        </button>
+      </nav>
+    {/if}
   </main>
 </ErrorBoundary>
 <UpdateBanner />
@@ -1490,6 +1500,62 @@ function closeSettingsPanel() {
 </footer>
 
 <style>
+  @font-face {
+    font-family: 'Viola';
+    src: url('/fonts/dm-sans-latin-500-700.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 500 700;
+    font-display: swap;
+  }
+
+  :global(html[data-design='viola']) { --dock-offset: 88px; }
+  :global(html[data-design='viola'] body) { font-family: 'Viola', sans-serif; }
+  :global(html[data-design='viola'] button),
+  :global(html[data-design='viola'] input),
+  :global(html[data-design='viola'] select) { font-family: inherit; }
+  :global(html[data-design='viola'] ::selection) { background: var(--accent); color: var(--text-on-accent); }
+  :global(html[data-design='viola']) .scroll-container { padding: 0 0 calc(94px + env(safe-area-inset-bottom, 0px)); }
+
+  .primary-dock {
+    position: absolute;
+    z-index: 350;
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: min(360px, calc(100% - 48px));
+    padding: 6px;
+    border-radius: 99px;
+    background: var(--surface-elevated);
+    box-shadow: 0 8px 25px #00000022;
+    transform: translateX(-50%);
+  }
+  .primary-dock button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 99px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background-color 160ms ease-out, transform 160ms ease-out;
+  }
+  .primary-dock button.active { background: var(--accent); color: var(--text-on-accent); }
+  .primary-dock button:active { transform: scale(.97); }
+  .primary-dock button:not(.active) span { display: none; }
+  .primary-dock svg { width: 19px; height: 19px; flex: 0 0 auto; }
+  @media (hover: hover) { .primary-dock button:not(.active):hover { background: var(--surface-hover); } }
+  @media (prefers-reduced-motion: reduce) { .primary-dock button { transition: none; } }
+
   :global(*) {
     margin: 0;
     padding: 0;
@@ -1710,7 +1776,7 @@ function closeSettingsPanel() {
   .page-dot-indicator {
     position: absolute;
     left: 50%;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--dock-offset, 12px) + env(safe-area-inset-bottom, 0px));
     display: flex;
     justify-content: center;
     pointer-events: none;

@@ -169,7 +169,7 @@ export function createNearbySession(options: {
           const departures = result.departures
             .filter((item) => item.minutes >= 0)
             .sort((left, right) => left.minutes - right.minutes)
-            .slice(0, 2);
+            .slice(0, 3);
           next = departures.length ? { state: 'ready', departures } : { state: 'empty' };
         } catch (error) {
           if (isAbort(error)) return;
@@ -345,10 +345,11 @@ export function createNearbySession(options: {
       publish();
     },
     setOrigin(nextOrigin, nextAccuracy) {
-      if (isSameCoord(origin, nextOrigin) && accuracy === nextAccuracy) return;
+      const moved = !isSameCoord(origin, nextOrigin);
+      if (!moved && accuracy === nextAccuracy) return;
       origin = nextOrigin;
       accuracy = nextAccuracy;
-      if (active && view === 'nearby') void fetchCatalog();
+      if (moved && active && view === 'nearby') void fetchCatalog();
     },
     setQuery(query) {
       if (destroyed || snapshot.query === query) return;

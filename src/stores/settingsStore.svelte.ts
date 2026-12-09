@@ -1,6 +1,6 @@
 import type { Settings } from '../services/storage';
 import type { TransportType } from '../types/page';
-import type { ThemePreference } from '../themes';
+import type { ThemePreference, DesignPreference } from '../themes';
 import { clearSettings, getDefaultSettings, loadSettings, saveSettings } from '../services/storage';
 
 let _settings = $state<Settings>(loadSettings());
@@ -73,6 +73,10 @@ export function markSwiped() {
 
 export function setTheme(theme: ThemePreference) {
   return persistSettings({ ..._settings, theme });
+}
+
+export function setDesign(design: DesignPreference) {
+  return persistSettings({ ..._settings, design });
 }
 
 export function toggleTheme() {

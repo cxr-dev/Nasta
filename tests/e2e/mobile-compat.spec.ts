@@ -83,7 +83,7 @@ test.describe("mobile Safari compatibility", () => {
     await drawer.focus();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
-    expect(await page.evaluate(() => document.activeElement?.closest(".quick-add-drawer") === null)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest(".quick-add-drawer") === null)).toBe(true);
 
     await addButton.click();
     await expect(drawer).toBeVisible();

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { previewStyle } from '../themes';
+  import stationPhoto from '../assets/radhuset.webp';
   import type { ThemePreference, ResolvedTheme } from '../themes';
   import { getT } from '../stores/localeStore.svelte';
   import { infoCircle, alertTriangle, bellIcon, locateIcon, arrowUpDown, wineIcon, calendarDaysIcon, languagesIcon, databaseBackupIcon, clockIcon, sortAlphaIcon, sortNumericIcon, busFrontIcon, mapPinIcon, downloadIcon, uploadIcon, trash2Icon } from '../icons/departureIcons';
@@ -8,7 +9,7 @@
   import Sheet from './Sheet.svelte';
   import SurfaceControl from './SurfaceControl.svelte';
   import { focusBoundary } from '../lib/focusBoundary';
-  import { getSettings, subscribePersistence, retryPersistence, replaceInMemory as replaceSettingsInMemory, clearAll as clearSettings, setDisruptionAlertsEnabled, setDisruptionSeverityThreshold, setWalkingEtaEnabled, setLocationServicesEnabled, setAfterworkVenuesEnabled, setAfterworkStartHour, setEventsEnabled, setGroupingMode, setSortMode, setLanguage, setTheme, setGroupSleeping } from '../stores/settingsStore.svelte';
+  import { getSettings, subscribePersistence, retryPersistence, replaceInMemory as replaceSettingsInMemory, clearAll as clearSettings, setDisruptionAlertsEnabled, setDisruptionSeverityThreshold, setWalkingEtaEnabled, setLocationServicesEnabled, setAfterworkVenuesEnabled, setAfterworkStartHour, setEventsEnabled, setGroupingMode, setSortMode, setLanguage, setTheme, setDesign, setGroupSleeping } from '../stores/settingsStore.svelte';
   import { clearAll as clearPages, getActivePageId, getPages, replaceInMemory as replacePagesInMemory, setActivePage } from '../stores/pageStore.svelte';
   import { departureStore } from '../stores/departureStore.svelte';
   import { deviationStore } from '../stores/deviationStore.svelte';
@@ -714,14 +715,33 @@
 
     {:else if activeEditorTab === 'theme'}
       <div class="tab-content theme-tab">
-        <h3 class="section-title">{t.themeSettings}</h3>
+        <h3 class="section-title">{t.design}</h3>
+        <div class="theme-list" role="group" aria-label={t.design}>
+          {#each ['classic', 'viola'] as const as design (design)}
+            <button type="button" class="theme-choice" class:active={settings.design === design}
+              style={previewStyle('light', design)} aria-pressed={settings.design === design}
+              onclick={() => setDesign(design)}>
+              <span class="theme-preview" class:viola-preview={design === 'viola'} style:--preview-photo={`url("${stationPhoto}")`} aria-hidden="true">
+                {#if design === 'viola'}<span class="design-preview-photo"></span>{/if}
+                <span class="theme-preview-header"><span class="theme-preview-route">67</span><span class="theme-preview-countdown">4 min</span></span>
+                <span class="theme-preview-detail">→ Skansen</span>
+              </span>
+              <span class="theme-choice-copy">
+                <span class="theme-choice-label">{design === 'viola' ? 'Viola' : t.designClassic}</span>
+                <span class="theme-choice-description">{design === 'viola' ? t.designViolaDesc : t.designClassicDesc}</span>
+              </span>
+              {#if settings.design === design}<span class="theme-check" aria-hidden="true">✓</span>{/if}
+            </button>
+          {/each}
+        </div>
+        <h3 class="section-title">{t.appearance}</h3>
         <div class="theme-list" role="group" aria-label={t.theme}>
           {#each themeChoices as choice (choice.id)}
             {@const isActive = activeTheme === choice.id}
             <button
               class="theme-choice"
               class:active={isActive}
-              style={previewStyle(choice.preview)}
+              style={previewStyle(choice.preview, settings.design)}
               onclick={() => setTheme(choice.id)}
               aria-pressed={isActive}
             >
@@ -1159,6 +1179,12 @@
     background: var(--accent-subtle);
   }
 
+  .theme-preview.viola-preview { gap: 0; overflow: hidden; padding: 0; border: 0; border-radius: 12px; }
+  .design-preview-photo { flex: 1; min-height: 26px; background: #4c231a var(--preview-photo) center 42% / cover; }
+  .viola-preview .theme-preview-header { margin: 5px; padding: 4px 7px; border-radius: 6px; background: #FA531D; color: #301006; }
+  .viola-preview .theme-preview-countdown { color: #301006; font-family: 'Viola', sans-serif; font-weight: 500; }
+  .viola-preview .theme-preview-detail { display: none; }
+
   /* Theme tab */
   .theme-tab {
     padding: 16px;
@@ -1170,6 +1196,7 @@
     flex-direction: column;
     gap: 6px;
   }
+  .theme-list + .section-title { margin-top: 24px; }
 
   .theme-choice {
     display: flex;

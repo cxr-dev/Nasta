@@ -75,6 +75,7 @@ vi.mock("../services/geo", () => ({
     Math.round(Math.hypot(lat1 - lat2, lon1 - lon2) * 111000),
   formatDistance: (km: number) => `${Math.round(km * 1000)}m`,
   getWalkingTime: () => 2,
+  getLocationSnapshot: () => ({ position: null, accuracy: null, isLoading: false, access: 'unknown' }),
   isDistanceReliable: () => true,
   loadGrantedLocation,
   requestLocation,

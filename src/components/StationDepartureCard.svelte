@@ -6,6 +6,7 @@
   let {
     variant = 'station',
     destination,
+    featured = false,
     line,
     transportType,
     scheduledTime,
@@ -26,6 +27,7 @@
   }: {
     variant?: 'station' | 'preview';
     destination: string;
+    featured?: boolean;
     line: string;
     transportType: TransportType;
     scheduledTime: string;
@@ -112,6 +114,7 @@
   {#if interactive}
     <button
       class="card-main station-card-main"
+      class:featured
       type="button"
       aria-expanded={isExpanded}
       aria-controls={controls}
@@ -121,7 +124,7 @@
       {@render content()}
     </button>
   {:else}
-    <div class="station-card-main station-board-card">
+    <div class="station-card-main station-board-card" class:featured>
       {@render content()}
     </div>
   {/if}
@@ -132,8 +135,12 @@
   .preview-line, .stacked-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 5px; border-radius: var(--radius-sm); background: var(--accent-subtle); color: var(--accent); font-family: 'Neue Machina', sans-serif; font-size: 10px; font-weight: 900; line-height: 1; }
   .preview-destination { min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: 12px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
   .preview-countdown { font-family: 'Neue Machina', sans-serif; font-size: 13px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; white-space: nowrap; }
+  :global(html[data-design='viola']) .preview-countdown { min-width: 4ch; color: var(--text); font-family: 'Viola', sans-serif; font-size: 13px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: right; white-space: nowrap; }
 
   .station-card-main { display: grid; grid-template-columns: auto minmax(0, 1fr) 110px; grid-template-rows: minmax(0, 1fr) auto auto; align-items: stretch; min-height: 86px; width: 100%; padding: 12px var(--transit-card-padding-inline); column-gap: 10px; row-gap: 8px; box-sizing: border-box; background: transparent; color: var(--text); text-align: left; }
+  .station-card-main.featured { min-height: 106px; border: 0; border-radius: 20px; background: radial-gradient(circle at 0 78%, var(--bg) 0 8px, transparent 8.5px), radial-gradient(circle at 100% 78%, var(--bg) 0 8px, transparent 8.5px), var(--departure-ticket, #FA531D); color: var(--departure-ticket-text, #301006); box-shadow: 0 8px 20px var(--shadow-tint); }
+  .station-card-main.featured .station-destination, .station-card-main.featured .station-clock-times, .station-card-main.featured .countdown, .station-card-main.featured .countdown-unit, .station-card-main.featured .urgency-label, .station-card-main.featured .em-dash { color: var(--departure-ticket-text, #301006) !important; }
+  .station-card-main.featured .icon-badge, .station-card-main.featured .stacked-pill { background: rgba(255,248,238,.72); color: #9f351b; }
   button.station-card-main { border: 0; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button.station-card-main:active { opacity: .95; }
   .station-destination { grid-column: 1 / 3; grid-row: 1; align-self: center; min-width: 0; overflow: hidden; color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.25; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

@@ -1,29 +1,30 @@
 ---
 name: "Nästa"
-description: "Stockholm SL commuter departures; explicit light and dark palettes"
+description: "Classic and Viola designs for Stockholm SL departures; independent light and dark appearance"
 colors:
-  bg: "#F7F7F5"
-  surface: "#FFFFFF"
-  surface-emphasis: "#F0F0ED"
-  surface-elevated: "#FFFFFF"
-  surface-hover: "#F3F3F0"
-  surface-pressed: "#EDEDE9"
-  accent: "#171717"
-  accent-subtle: "rgba(23,23,23,0.08)"
-  text: "#171717"
-  text-secondary: "#4F4F4B"
-  text-muted: "#6B6B66"
-  text-ghost: "#8A8A84"
-  text-decorative: "#8A8A84"
+  bg: "#FAF4E9"
+  surface: "#FFFBF4"
+  surface-emphasis: "#F0E4D3"
+  surface-elevated: "#FFFCF6"
+  surface-hover: "#F5E9D9"
+  surface-pressed: "#EADAC6"
+  accent: "#B7350A"
+  accent-subtle: "rgba(183,53,10,0.10)"
+  text: "#30271F"
+  text-secondary: "#5C5147"
+  text-muted: "#6B5F54"
+  text-ghost: "#806F61"
+  text-decorative: "#806F61"
   text-on-accent: "#FFFFFF"
-  text-bg: "#171717"
-  text-secondary-bg: "#4F4F4B"
-  text-muted-bg: "#6B6B66"
-  border: "#D8D8D3"
-  border-strong: "#B9B9B2"
-  border-subtle: "#D8D8D3"
-  shadow-tint: "rgba(23,23,23,0.10)"
-  status-on-time: "#171717"
+  departure-ticket: "#FA531D"
+  text-bg: "#30271F"
+  text-secondary-bg: "#5C5147"
+  text-muted-bg: "#6B5F54"
+  border: "#E1D3C1"
+  border-strong: "#CBB79F"
+  border-subtle: "#E9DDCD"
+  shadow-tint: "rgba(67,42,24,0.14)"
+  status-on-time: "#30271F"
   status-on-time-bg: "transparent"
   status-delayed: "#956B12"
   status-delayed-bg: "#FFF7E2"
@@ -31,52 +32,65 @@ colors:
   status-cancelled-bg: "#FFF0EF"
   status-info: "#356A86"
   status-info-bg: "#EEF7FA"
-  journey-primary: "#2563EB"
+  journey-primary: "#B7350A"
   journey-on-primary: "#FFFFFF"
-  journey-map-bg: "#EEF2F3"
-  journey-map-water: "#DCECF4"
-  journey-map-road: "#C7D0D1"
-  journey-map-quiet: "#AAB6B8"
-  journey-secondary: "#16815A"
-  dark-bg: "#111211"
-  dark-surface: "#1B1C1A"
-  dark-surface-emphasis: "#252622"
-  dark-surface-elevated: "#2A2B27"
-  dark-surface-hover: "#242521"
-  dark-surface-pressed: "#2B2C28"
-  dark-accent: "#F5F5F0"
-  dark-accent-subtle: "rgba(245,245,240,0.12)"
-  dark-text: "#F5F5F0"
-  dark-text-secondary: "#C2C3BB"
-  dark-text-muted: "#A7A89F"
-  dark-text-ghost: "#82837C"
-  dark-text-decorative: "#82837C"
-  dark-text-on-accent: "#111211"
-  dark-text-bg: "#F5F5F0"
-  dark-text-secondary-bg: "#C2C3BB"
-  dark-text-muted-bg: "#A7A89F"
-  dark-border: "#3A3B36"
-  dark-border-strong: "#565850"
-  dark-border-subtle: "#3A3B36"
-  dark-shadow-tint: "rgba(0,0,0,0.35)"
-  dark-status-on-time: "#F5F5F0"
+  journey-map-bg: "#F0E4D3"
+  journey-map-water: "#C9D7DC"
+  journey-map-road: "#FFF9F1"
+  journey-map-quiet: "#D9C6AD"
+  journey-secondary: "#55744F"
+  dark-bg: "#171411"
+  dark-surface: "#211C18"
+  dark-surface-emphasis: "#2B241F"
+  dark-surface-elevated: "#312821"
+  dark-surface-hover: "#332921"
+  dark-surface-pressed: "#3D2F25"
+  dark-accent: "#FF9A70"
+  dark-accent-subtle: "rgba(255,154,112,0.16)"
+  dark-text: "#FFF5E9"
+  dark-text-secondary: "#D5C3B1"
+  dark-text-muted: "#B9A795"
+  dark-text-ghost: "#9E8A78"
+  dark-text-decorative: "#9E8A78"
+  dark-text-on-accent: "#28150E"
+  dark-departure-ticket: "#9F351B"
+  dark-text-bg: "#FFF5E9"
+  dark-text-secondary-bg: "#D5C3B1"
+  dark-text-muted-bg: "#B9A795"
+  dark-border: "#4A3B30"
+  dark-border-strong: "#695544"
+  dark-border-subtle: "#3B3028"
+  dark-shadow-tint: "rgba(0,0,0,0.38)"
+  dark-status-on-time: "#FFF5E9"
   dark-status-on-time-bg: "transparent"
-  dark-status-delayed: "#D5AD55"
-  dark-status-delayed-bg: "#302817"
-  dark-status-cancelled: "#D47A76"
-  dark-status-cancelled-bg: "#321F1E"
-  dark-status-info: "#8DB8CC"
-  dark-status-info-bg: "#1E2B30"
-  dark-journey-primary: "#78A9FF"
-  dark-journey-on-primary: "#111211"
-  dark-journey-map-bg: "#202522"
-  dark-journey-map-water: "#253C45"
-  dark-journey-map-road: "#454B45"
-  dark-journey-map-quiet: "#69716A"
-  dark-journey-secondary: "#7AC9A4"
+  dark-status-delayed: "#E8BE70"
+  dark-status-delayed-bg: "#392D1C"
+  dark-status-cancelled: "#F08C84"
+  dark-status-cancelled-bg: "#3D2421"
+  dark-status-info: "#A8CDD2"
+  dark-status-info-bg: "#203236"
+  dark-journey-primary: "#FF9A70"
+  dark-journey-on-primary: "#28150E"
+  dark-journey-map-bg: "#2A241F"
+  dark-journey-map-water: "#273A3D"
+  dark-journey-map-road: "#55463A"
+  dark-journey-map-quiet: "#756552"
+  dark-journey-secondary: "#A6C390"
   page-work: "#2563EB"
   page-home: "#059669"
 typography:
+  viola-title:
+    fontFamily: "'Viola', sans-serif"
+    fontSize: "31px"
+    fontWeight: 500
+    lineHeight: 1.02
+    letterSpacing: "-0.035em"
+  viola-section:
+    fontFamily: "'Viola', sans-serif"
+    fontSize: "18px"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "-0.02em"
   title:
     fontFamily: "'Neue Machina', sans-serif"
     fontSize: "30px"
@@ -108,9 +122,9 @@ typography:
     fontFamily: "'Satoshi', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif"
     fontSize: "16px"
 rounded:
-  sm: "8px"
-  md: "12px"
-  lg: "14px"
+  sm: "10px"
+  md: "16px"
+  lg: "22px"
   full: "999px"
 spacing:
   page-gutter: "16px"
@@ -186,13 +200,19 @@ components:
 
 Nästa takes its cue from a departure board: clear service identity, a dominant countdown, and calm status information. The interface is mobile-first and deliberately restrained. Light, Dark, and System are supported; System follows the operating system. Flat transit cards use borders and tonal separation, while dialogs and feedback surfaces have their own documented depth treatment.
 
+Settings → Themes separates **Design** (Classic / Viola) from **Appearance** (System / Light / Dark). Classic is the default and preserves the original layout and neutral palettes. Viola is opt-in: the Rådhuset photo, warm paper panel, real nearby map, orange departure ticket, and three-action navigation dock follow the warm-map prototype in `prototypes/nasta/`.
+
 ## Colors
 
 Use CSS variables from src/themes.ts. Unsuffixed frontmatter colors describe Light; dark-prefixed colors describe Dark. Apply the same semantic role in both themes. Dark prefixes are documentation names; runtime CSS keeps the same semantic variable names. Source: src/themes.ts. page-work/page-home are static indicators from App.svelte. Sidecar ramps are illustrative.
 
+The frontmatter palette describes Viola. Classic uses `LIGHT_TOKENS` / `DARK_TOKENS`; Viola uses `VIOLA_LIGHT_TOKENS` / `VIOLA_DARK_TOKENS`. `applyTheme` updates every palette token and radius together to prevent colors from leaking between designs.
+
 ## Typography
 
 The primary departure countdown is the largest number within its card. Keep secondary clock times and service labels smaller; preserve the documented route and station variants. Current page title: 30px/900; route countdown: 34px/900, growing on tablets; station countdown: clamp(32px, 4vw, 40px). Neue Machina display, Satoshi body. PageHeader.svelte is a legacy variant, not the active header.
+
+Those display rules describe Classic. Viola uses the local DM Sans font as `Viola`, including controls, with a 31px/500 photo headline (38px on tablets), 18px/600 section headings, and 24px ticket countdown and departure clock. Nested route-stop headings use the same family at weight 600. Nearby labels use 11px text and semantic transport symbols. Times use tabular numerals.
 
 ## Layout
 
@@ -205,6 +225,10 @@ Standard departure cards rest on a surface with a thin border and no drop shadow
 ## Shapes
 
 Shared scale: 8/12/14px and full. Notice bars use 10px; desktop shared Sheet uses 28px. These exceptions do not change standard card radii.
+
+Viola uses a 10/16/22px shared scale. Its prototype-specific paper panel is 25px at the top, map is 22px, ticket is 21px, and dock is pill-shaped. Photo and paper reach the shell edges; the map has 14px phone gutters and 24px tablet gutters. The entire saved-page surface scrolls, keeping lower departures reachable beneath the fixed dock.
+
+Viola shows saved departures and journeys before the supporting map. The map labels its center as a saved departure stop, or the current location when no saved coordinate is available. Selecting a marker updates that stop's preview; it does not change the saved page. Expand opens the same map fullscreen and returns to the same selection. Browse stops opens Nearby, where location is opt-in and stops are ranked around the user's position.
 
 ## Components
 

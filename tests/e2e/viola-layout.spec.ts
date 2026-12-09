@@ -1,0 +1,143 @@
+import { test, expect } from './support/mobileTest';
+import { wcagContrast } from '../../src/themes';
+
+test('Viola separates saved departures from map exploration', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page, browserName }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*.integration.sl.se/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const sites = [
+      { id: 100, name: 'Rådhuset', lat: 59.3305, lon: 18.0427, transport_modes: ['METRO'] },
+      { id: 200, name: 'T-Centralen', lat: 59.331, lon: 18.058, transport_modes: ['METRO'] },
+      { id: 300, name: 'Fridhemsplan', lat: 59.332, lon: 18.03, transport_modes: ['METRO'] },
+    ];
+    const departures = [6, 9, 16].map(minutes => ({
+      line: { designation: '10', transport_mode: 'METRO' },
+      direction_code: 1,
+      destination: 'Kungsträdgården',
+      display: `${minutes} min`,
+      scheduled: new Date(Date.now() + minutes * 60_000).toISOString(),
+      expected: new Date(Date.now() + minutes * 60_000).toISOString(),
+    }));
+    return route.fulfill({ json: path.includes('departures') ? { departures } : path.endsWith('/sites') ? sites : [] });
+  });
+  await page.route('**/izrgqxgsuhogrukisfrd.supabase.co/**', route => route.fulfill({ json: [] }));
+  await page.route('**/overpass-api.de/**', route => route.fulfill({ json: { elements: [] } }));
+  await page.route('**/basemaps.cartocdn.com/gl/*/style.json', route => route.fulfill({
+    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f0e4d3' } }] },
+  }));
+  await page.addInitScript(() => {
+    if (localStorage.getItem('nasta_routes')) return;
+    localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', theme: 'light', language: 'en' }));
+    localStorage.setItem('nasta_routes', JSON.stringify([{
+      id: 'viola-page', name: 'Arbete', segments: [{
+        id: 'viola-segment', line: '10', lineName: 'Blå linjen', transportType: 'metro',
+        direction: { code: 1, destination: 'Kungsträdgården', stopPointId: '' },
+        fromStop: { id: 'sl:100', siteId: '100', name: 'Rådhuset', coord: [59.3305, 18.0427] },
+        toStop: { id: 'sl:200', siteId: '200', name: 'Kungsträdgården' },
+      }],
+    }]));
+  });
+  await page.goto('/Nasta/');
+  const home = page.locator('.home-nearby');
+  const savedHeading = page.getByRole('heading', { name: 'Saved departures', exact: true });
+  await expect(savedHeading).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saved journeys', exact: true })).toHaveCount(0);
+  expect(await savedHeading.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(await home.evaluate(el => el.getBoundingClientRect().top));
+  await expect(home.locator('.home-nearby-heading')).toContainText('Around Rådhuset');
+  await expect(home.locator('.home-nearby-heading')).toContainText('Centered on a saved departure stop');
+  await expect(home.locator('.home-nearby-ticket')).toContainText('6 min');
+  await expect(home.locator('.home-nearby-row')).toHaveCount(2);
+  const markers = home.locator('.nearby-stop-marker-card');
+  await expect(markers).toHaveCount(3);
+  await expect.poll(() => home.locator('.home-nearby-ticket').evaluate(el => getComputedStyle(el).fontFamily)).toContain('Viola');
+  expect(await home.locator('h2').evaluate(el => getComputedStyle(el).fontWeight)).toBe('600');
+  expect(await page.locator('.content-section-heading h2').first().evaluate(el => getComputedStyle(el).fontWeight)).toBe('600');
+  if (browserName === 'chromium') {
+    // A computed font-family alone cannot detect missing glyphs and mixed fonts.
+    await page.evaluate(() => document.fonts.ready);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.content-section-heading h2' });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    expect(fonts.length).toBeGreaterThan(0);
+    expect(fonts.every(font => font.isCustomFont && font.familyName.startsWith('DM Sans'))).toBe(true);
+    await cdp.detach();
+  }
+  await expect(page.getByRole('heading', { name: 'Saved departures', exact: true })).toBeVisible();
+  const homeCanvas = await home.locator('canvas').elementHandle();
+  await home.getByRole('button', { name: 'Expand map fullscreen' }).click();
+  const mapDialog = page.getByRole('dialog', { name: 'Around Rådhuset' });
+  await expect(mapDialog).toBeVisible();
+  await expect.poll(() => mapDialog.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(844);
+  await expect(page.locator('.nearby-viewport:not([aria-hidden="true"])')).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(mapDialog).toBeVisible();
+  await mapDialog.getByRole('button', { name: 'Minimize map' }).click();
+  await expect(mapDialog).toHaveCount(0);
+  expect(await home.locator('canvas').evaluate((el, retained) => el === retained, homeCanvas)).toBe(true);
+  expect(await page.locator('.page-chrome').evaluate(el => el.getBoundingClientRect().x)).toBe(0);
+  expect(await page.locator('.page-chrome').evaluate(el => el.getBoundingClientRect().width)).toBe(390);
+  await home.getByRole('button', { name: 'T-Centralen', exact: true }).click();
+  await expect(home.locator('.home-nearby-heading')).toContainText('Around Rådhuset');
+  await expect(home.locator('.home-nearby-departure-heading')).toContainText('T-Centralen');
+  await expect(home.getByRole('button', { name: 'T-Centralen', exact: true })).toHaveClass(/selected/);
+  const savedDeparture = page.locator('.content-section .card-main, .content-section .station-card-main').first();
+  await savedDeparture.click();
+  const routeHeading = page.locator('.route-stops-title').first();
+  await expect(routeHeading).toHaveText('Stops along the route');
+  await expect(routeHeading).toHaveCSS('font-weight', '600');
+  await expect(routeHeading).toHaveCSS('font-family', /Viola/);
+  await savedDeparture.click();
+  await home.locator('.home-nearby-row').first().click();
+  await expect(home.locator('.home-nearby-ticket')).toContainText('9 min');
+
+  for (const width of [320, 390, 820]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.locator('.scroll-container').evaluate(el => { el.scrollTop = 0; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const map = home.locator('.home-nearby-map');
+    await expect.poll(async () => {
+      const bounds = await map.boundingBox();
+      for (const marker of await markers.all()) {
+        const rect = await marker.boundingBox();
+        if (!rect || !bounds || rect.x < bounds.x - 1 || rect.x + rect.width > bounds.x + bounds.width + 1) return false;
+      }
+      return true;
+    }).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`viola-light-${width}.png`) });
+  }
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Themes' }).click();
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await expect(page.locator('.settings-overlay')).toBeHidden();
+  await expect(home.locator('.nearby-map')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const badgeColors = await home.locator('.home-nearby-row-line').first().evaluate(element => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d')!;
+    const style = getComputedStyle(element);
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg');
+    context.fillRect(0, 0, 1, 1);
+    context.fillStyle = style.backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    const hex = () => '#' + Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3).map(channel => channel.toString(16).padStart(2, '0')).join('');
+    const background = hex();
+    context.fillStyle = style.color;
+    context.fillRect(0, 0, 1, 1);
+    return { foreground: hex(), background };
+  });
+  expect(wcagContrast(badgeColors.foreground, badgeColors.background)).toBeGreaterThanOrEqual(4.5);
+  await page.screenshot({ path: testInfo.outputPath('viola-dark-820.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await home.locator('.home-nearby-ticket').click();
+  await expect(page.locator('.board-panel')).toContainText('T-Centralen');
+  await expect(page.locator('.board-panel .departure-card').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

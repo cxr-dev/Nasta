@@ -24,6 +24,7 @@ interface StopFinderLocation {
 
 interface TripJourney {
   legs?: Array<{
+    coords?: Array<[number, number]>;
     stopSequence?: Array<{
       id: string;
       name: string;
@@ -47,19 +48,18 @@ interface TripData {
 /**
  * Resolve destination name (e.g. "Ropsten") to a global stop ID via Stop Finder.
  */
-async function resolveDestinationToGlobalId(
-  destinationName: string,
+async function resolveStopGlobalId(
+  stopName: string,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  const url = `${STOP_FINDER_URL}?name_sf=${encodeURIComponent(destinationName)}&any_obj_filter_sf=2&type_sf=any`;
+  const url = `${STOP_FINDER_URL}?name_sf=${encodeURIComponent(stopName)}&any_obj_filter_sf=2&type_sf=any`;
   try {
     const response = await fetch(url, { signal });
     if (!response.ok) return null;
     const data = await response.json();
     const locations: StopFinderLocation[] = Array.isArray(data.locations) ? data.locations : [];
-    // Prefer exact name match on stop type
-    const exact = locations.find(
-      (loc) => loc.type === "stop" && loc.name === destinationName,
+    const exact = locations.find((loc) =>
+      loc.type === "stop" && (loc.name === stopName || loc.disassembledName === stopName),
     );
     if (exact) return exact.id;
     // Fallback: any stop result
@@ -90,10 +90,12 @@ function legMatchesLine(
 function findLineLeg(
   journeys: TripJourney[],
   line: string,
+  requireGeometry = false,
 ): NonNullable<TripJourney["legs"]>[number] | null {
   for (const journey of journeys) {
     for (const leg of journey.legs ?? []) {
-      if (legMatchesLine(leg, line) && Array.isArray(leg.stopSequence)) return leg;
+      if (legMatchesLine(leg, line) && Array.isArray(leg.stopSequence) &&
+        (!requireGeometry || (Array.isArray(leg.coords) && leg.coords.length > 1))) return leg;
     }
   }
   return null;
@@ -113,8 +115,9 @@ async function fetchTripJourneys(
   destGlobalId: string,
   extraQuery: string,
   signal?: AbortSignal,
+  includeGeometry = false,
 ): Promise<TripJourney[]> {
-  const url = `${TRIP_URL}?type_origin=any&type_destination=any&name_origin=${originGlobalId}&name_destination=${destGlobalId}&calc_number_of_trips=3${extraQuery}`;
+  const url = `${TRIP_URL}?type_origin=any&type_destination=any&name_origin=${originGlobalId}&name_destination=${destGlobalId}&calc_number_of_trips=3${extraQuery}${includeGeometry ? "&gen_c=true" : ""}`;
   const response = await fetch(url, { signal });
   if (!response.ok) return [];
   const data: TripData = await response.json();
@@ -202,7 +205,7 @@ export async function resolveStopSequence(
   if (pending) return pending;
 
   const request = (async (): Promise<string[] | null> => {
-    const destGlobalId = await resolveDestinationToGlobalId(destinationName, signal);
+    const destGlobalId = await resolveStopGlobalId(destinationName, signal);
     if (!destGlobalId) return null;
 
     const originGlobalId = `9091001000${originSiteId}`;
@@ -231,6 +234,7 @@ export function clearRouteStopsCache(): void {
   inFlight.clear();
   coordCache.clear();
   coordInFlight.clear();
+  routeGeometryCache.clear();
 }
 
 // ─── Stop coordinates (for the route preview map) ────────────────
@@ -300,6 +304,52 @@ export async function resolveRoutePoints(
   const names = [originName, ...intermediates, destinationName];
   const coords = await Promise.all(names.map((n) => resolveStopCoord(n)));
   return names.map((name, i) => ({ name, coord: coords[i] }));
+}
+
+const ROUTE_GEOMETRY_TTL_MS = 60 * 60 * 1000;
+const routeGeometryCache = new Map<string, { coords: [number, number][] | null; ts: number }>();
+
+/** Resolve the selected line's real SL trip geometry, if the journey planner provides it. */
+export async function resolveRouteGeometry(
+  originName: string,
+  destinationName: string,
+  line: string,
+  signal?: AbortSignal,
+): Promise<[number, number][] | null> {
+  if (signal?.aborted) return null;
+  const key = `${originName.toLocaleLowerCase()}|${line}|${destinationName.toLocaleLowerCase()}`;
+  const cached = routeGeometryCache.get(key);
+  if (cached !== undefined) {
+    if (Date.now() - cached.ts < ROUTE_GEOMETRY_TTL_MS) return cached.coords;
+    routeGeometryCache.delete(key);
+  }
+
+  try {
+    const [originId, destinationId] = await Promise.all([
+      resolveStopGlobalId(originName, signal),
+      resolveStopGlobalId(destinationName, signal),
+    ]);
+    if (!originId || !destinationId || signal?.aborted) return null;
+    let journeys = await fetchTripJourneys(originId, destinationId, "&max_changes=0", signal, true);
+    let match = findLineLeg(journeys, line, true);
+    if (!match) {
+      journeys = await fetchTripJourneys(originId, destinationId, "", signal, true);
+      match = findLineLeg(journeys, line, true);
+    }
+    const coords = match?.coords?.filter((point): point is [number, number] =>
+      Array.isArray(point) && point.length >= 2 &&
+      Number.isFinite(point[0]) && Math.abs(point[0]) <= 90 &&
+      Number.isFinite(point[1]) && Math.abs(point[1]) <= 180,
+    ) ?? [];
+    if (coords.length < 2) {
+      if (!signal?.aborted) routeGeometryCache.set(key, { coords: null, ts: Date.now() });
+      return null;
+    }
+    routeGeometryCache.set(key, { coords, ts: Date.now() });
+    return coords;
+  } catch {
+    return null;
+  }
 }
 
 /** Clear only the coordinate cache (keeps stop-sequence cache warm). */

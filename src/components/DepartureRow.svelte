@@ -16,6 +16,7 @@
   let {
     segment,
     segmentId,
+    featured = false,
     departure,
     subsequent,
     hasDeparture,
@@ -50,6 +51,7 @@
   }: {
     segment: Segment;
     segmentId?: string;
+    featured?: boolean;
     departure: Departure | undefined;
     subsequent: string | null;
     hasDeparture: boolean;
@@ -231,6 +233,7 @@
   data-segment-id={segmentId}
   class:expanded={isExpanded}
   class:has-disruption={siteDevs.length > 0}
+  class:featured
   style="background: {cardBg}"
   data-testid="segment-row"
   role="group"
@@ -247,6 +250,7 @@
   {#if groupingMode === 'station'}
     <StationDepartureCard
       destination={stopLabel(segment.direction?.destination)}
+      {featured}
       line={segment.line}
       transportType={segment.transportType}
       scheduledTime={subsequent ?? ''}
@@ -299,7 +303,7 @@
           {#if urgencyLabel}
             <span class="urgency-label">{urgencyLabel}</span>
           {/if}
-          <span class="countdown" class:arriving-now={urgency === 'now'} style="color: {countdownColor}" data-testid="countdown-minutes">
+          <span class="countdown" class:arriving-now={urgency === 'now'} style={`color: ${featured ? '#fff8ee' : countdownColor}`} data-testid="countdown-minutes">
             {primaryDepartureText}
           </span>
           {#if subsequent}
@@ -458,6 +462,11 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
+  .departure-card.featured { border-color: var(--departure-ticket, #FA531D); background: radial-gradient(circle at 0 78%, var(--bg) 0 8px, transparent 8.5px), radial-gradient(circle at 100% 78%, var(--bg) 0 8px, transparent 8.5px), var(--departure-ticket, #FA531D) !important; color: var(--departure-ticket-text, #301006); box-shadow: 0 8px 20px var(--shadow-tint); }
+  .departure-card.featured .card-main, .departure-card.featured .from-stop, .departure-card.featured .countdown, .departure-card.featured .route-number, .departure-card.featured .to-dest, .departure-card.featured .clock-times, .departure-card.featured .urgency-label, .departure-card.featured .em-dash { color: var(--departure-ticket-text, #301006); }
+  .departure-card.featured .icon-badge { background: rgba(255,248,238,.72) !important; color: #9f351b; }
+  .departure-card.featured .disruption-summary { color: var(--departure-ticket-text, #301006); }
+  .departure-card.featured .departure-status { background: var(--surface); color: var(--text-secondary); }
   .departure-card.has-disruption {
     border-color: var(--border);
   }

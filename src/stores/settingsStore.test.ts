@@ -5,6 +5,7 @@ const defaults: Settings = {
   refreshInterval: 30000,
   hasSwipedRoutes: false,
   theme: "system",
+  design: "classic",
   language: "auto" as const,
   disruptionAlertsEnabled: true,
   disruptionSeverityThreshold: "warning" as const,

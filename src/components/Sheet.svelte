@@ -214,6 +214,7 @@
     class:touch-sheet={mode === 'sheet'}
     style={mode === 'popover' ? popoverStyle : `transform:translate3d(0, ${sheetY}px, 0);`}
     class:dragging
+    tabindex="-1"
     use:focusBoundary={{ active: isOpen, initialFocus: initialFocusSelector, restore: restoreFocusOnClose }}
     ontouchstart={handleSheetTouchStart}
     ontouchend={handleSheetTouchEnd}
@@ -270,6 +271,11 @@
 
   .sheet::-webkit-scrollbar {
     display: none;
+  }
+
+  .sheet:global(.quick-add-sheet) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
 

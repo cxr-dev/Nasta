@@ -272,9 +272,6 @@ test.describe("mobile critical commuter flow", () => {
     const surface = page.locator(".nearby-surface");
     await expect(surface).toBeVisible();
     const station = surface.locator(".station-card").filter({ hasText: "T-Centralen" });
-    if (!await station.isVisible()) {
-      await surface.getByRole("button", { name: /enable location|allow location|try location again/i }).click();
-    }
     await expect(station).toBeVisible({ timeout: 15_000 });
     await expect(station).toHaveCSS("touch-action", "pan-y pinch-zoom");
 
@@ -292,8 +289,12 @@ test.describe("mobile critical commuter flow", () => {
     });
 
     await expect(page.locator("h1.page-title")).toContainText(/Commuter test/i);
-    await expect(page.locator(".nearby-surface")).toHaveCount(0);
-    await expect(page.locator(".nearby-viewport")).toHaveCount(0);
+    await expect(surface).toHaveAttribute('aria-hidden', 'true');
+    await expect(surface).toHaveJSProperty('inert', true);
+    await expect(page.locator('.nearby-viewport')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.getByRole('heading', { name: 'Nearby', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.locator('.settings-overlay.open')).toBeVisible();
   });
 
   test("returns from a Nearby station board by its Back button and a right swipe", async ({ page, context }) => {
