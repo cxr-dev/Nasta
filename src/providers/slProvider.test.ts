@@ -133,6 +133,25 @@ describe("slProvider", () => {
   });
 
   describe("getDepartures", () => {
+    it("keeps coincident departures distinct even when the API repeats a journey", async () => {
+      const departure = {
+        line: { designation: "76", transport_mode: "BUS" },
+        destination: "Ropsten", direction_code: 1,
+        scheduled: "2099-06-25T12:05:00", expected: "2099-06-25T12:05:00",
+        journey: { id: 12345 }, stop_point: { id: "SP-1001" },
+      };
+      mockFetchResponse({ departures: [departure, departure, {
+        ...departure, destination: "Norra Hammarbyhamnen", journey: { id: 67890 },
+      }], stop_deviations: [] });
+
+      const result = await slProvider.getDepartures("sl:1001");
+      expect(result.departures).toHaveLength(3);
+      expect(new Set(result.departures.map(item => item.id)).size).toBe(3);
+      expect(result.departures.map(item => item.destination)).toEqual([
+        "Ropsten", "Ropsten", "Norra Hammarbyhamnen",
+      ]);
+    });
+
     it("wraps SL departures API", async () => {
       const now = new Date("2026-06-25T10:00:00Z").getTime();
       vi.useFakeTimers();

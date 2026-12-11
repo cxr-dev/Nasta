@@ -57,12 +57,17 @@ function toTransitDepartures(
   deps: Departure[],
   stopId: EntityId,
 ): TransitDeparture[] {
+  const occurrences = new Map<string, number>();
   return deps.map((d) => {
+    // Separate services can share a line, direction and displayed minute.
+    const key = `${stopId}|${d.line}|${d.direction_code}|${d.time}|${d.journeyRef ?? d.tripId ?? d.destination}|${d.stop_point_id ?? ""}`;
+    const occurrence = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrence + 1);
     const dataSource: DepartureDataSource = d.predicted
       ? "predicted"
       : "realtime";
     return {
-      id: `${stopId}|${d.line}|${d.direction_code}|${d.time}`,
+      id: `${key}|${occurrence}`,
       stopId,
       line: d.line,
       lineName: d.lineName,

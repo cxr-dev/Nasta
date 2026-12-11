@@ -1,10 +1,7 @@
 import { test, expect } from './support/mobileTest';
 import { wcagContrast } from '../../src/themes';
 
-test('Viola separates saved departures from map exploration', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page, browserName }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
+test.beforeEach(async ({ page }) => {
   await page.route('**/*.integration.sl.se/**', route => {
     const path = new URL(route.request().url()).pathname;
     const sites = [
@@ -39,6 +36,12 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
       }],
     }]));
   });
+});
+
+test('Viola separates saved departures from map exploration', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page, browserName }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
   await page.goto('/Nasta/');
   const home = page.locator('.home-nearby');
   const savedHeading = page.getByRole('heading', { name: 'Saved departures', exact: true });
@@ -95,6 +98,12 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
   await home.locator('.home-nearby-row').first().click();
   await expect(home.locator('.home-nearby-ticket')).toContainText('9 min');
 
+  await home.getByRole('button', { name: 'Browse stops', exact: true }).click();
+  const nearbySearch = page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' });
+  await expect(nearbySearch).toBeInViewport();
+  await page.locator('.primary-dock button').first().click();
+  await expect(home.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
+
   for (const width of [320, 390, 820]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.locator('.scroll-container').evaluate(el => { el.scrollTop = 0; });
@@ -135,9 +144,53 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
   });
   expect(wcagContrast(badgeColors.foreground, badgeColors.background)).toBeGreaterThanOrEqual(4.5);
   await page.screenshot({ path: testInfo.outputPath('viola-dark-820.png') });
+  for (const width of [1392, 390]) {
+    await page.setViewportSize({ width, height: 753 });
+    await home.getByRole('button', { name: 'Browse stops', exact: true }).click();
+    await expect(nearbySearch).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`viola-browse-dark-${width}.png`) });
+    await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
+    await expect(home.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await home.locator('.home-nearby-ticket').click();
   await expect(page.locator('.board-panel')).toContainText('T-Centralen');
   await expect(page.locator('.board-panel .departure-card').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Browse stops handles departures sharing a line, direction and minute', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1392, height: 753 });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/sites/*/departures*', route => route.fulfill({ json: {
+    departures: [6, 6, 9].map(minutes => ({
+      line: { designation: '10', transport_mode: 'METRO' }, direction_code: 1,
+      destination: 'Kungsträdgården', display: `${minutes} min`,
+      expected: new Date(Date.now() + minutes * 60_000).toISOString(),
+    })),
+  } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', theme: 'dark', language: 'en' }));
+  });
+  await page.goto('/Nasta/');
+  await expect(page.locator('.home-nearby-ticket')).toBeVisible();
+  await expect(page.locator('.home-nearby .nearby-map')).toHaveAttribute('aria-busy', 'false');
+  await page.getByRole('button', { name: 'Browse stops', exact: true }).click();
+  await expect(page.locator('.deck-moving')).toHaveCount(0);
+  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  const station = page.locator('.nearby-panel .station-card').first();
+  await expect(station.locator('.departure-preview')).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath('browse-stops-coincident-departures.png') });
+  await station.click();
+  const boardRows = page.locator('.board-panel .station-board-panel');
+  await expect(boardRows).toHaveCount(3);
+  await boardRows.nth(1).getByRole('button').click();
+  await expect(boardRows.nth(1)).toHaveClass(/open/);
+  await expect(boardRows.first()).not.toHaveClass(/open/);
+  await page.locator('.board-panel').getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
+  await expect(page.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
   expect(errors).toEqual([]);
 });
