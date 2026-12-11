@@ -30,7 +30,12 @@ export default defineConfig({
     {
       name: "firefox",
       testMatch: /(?:journey-scroll|theme-preferences|saved-card-actions|viola-layout)\.spec\.ts/,
-      use: { ...devices["Desktop Firefox"] },
+      use: {
+        ...devices["Desktop Firefox"],
+        // CI's headless Linux Firefox cannot create the WebGL2 context used by maps.
+        // CI supplies a virtual display through xvfb-run.
+        headless: !(process.env.CI && process.platform === "linux"),
+      },
     },
     {
       name: "mobile-safari",
