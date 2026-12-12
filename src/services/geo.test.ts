@@ -227,6 +227,53 @@ describe('shared location session', () => {
     expect(getLocationSnapshot().access).toBe('prompt');
   });
 
+  it('shares startup permission checks and does not retry failed restoration on navigation', async () => {
+    localStorage.setItem('nasta_location_access_accepted', 'true');
+    setPermission('granted');
+    const getCurrentPosition = vi.fn((_success: PositionCallback, failure: PositionErrorCallback) => {
+      failure({ code: 3 } as GeolocationPositionError);
+    });
+    setGeolocation(getCurrentPosition);
+
+    await Promise.all([loadGrantedLocation(), loadGrantedLocation()]);
+    await loadGrantedLocation();
+    expect(navigator.permissions.query).toHaveBeenCalledTimes(1);
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('nasta_location_access_accepted')).toBe('true');
+
+    await requestLocation();
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not repeat a consent check when the user has not granted access', async () => {
+    setPermission('prompt');
+    const getCurrentPosition = vi.fn();
+    setGeolocation(getCurrentPosition);
+
+    await loadGrantedLocation();
+    await loadGrantedLocation();
+    expect(navigator.permissions.query).toHaveBeenCalledTimes(1);
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('does not resume location when services are disabled during a permission check', async () => {
+    let resolvePermission!: (status: PermissionStatus) => void;
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: { query: vi.fn(() => new Promise<PermissionStatus>((resolve) => { resolvePermission = resolve; })) },
+    });
+    const getCurrentPosition = vi.fn();
+    setGeolocation(getCurrentPosition);
+
+    const pending = loadGrantedLocation();
+    clearLocationSession();
+    resolvePermission({ state: 'granted' } as PermissionStatus);
+
+    await expect(pending).resolves.toBeNull();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(getLocationSnapshot().isLoading).toBe(false);
+  });
+
   it('resumes a granted location when the Permissions API is unavailable', async () => {
     const getCurrentPosition = vi.fn((success: PositionCallback) => {
       success({ coords: { latitude: 59.33, longitude: 18.06, accuracy: 80 } } as GeolocationPosition);

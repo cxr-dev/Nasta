@@ -126,6 +126,91 @@ test('restores an enabled, granted location after reload without the Permissions
   await expect(surface.locator('.station-card').filter({ hasText: 'T-Centralen' })).toBeVisible({ timeout: 15_000 });
 });
 
+test.describe('Viola location and touch controls', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('remembers Settings consent through menu navigation and reload without the Permissions API', async ({ page }) => {
+    await removePermissionsApi(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+        configurable: true,
+        value: (success: PositionCallback) => {
+          sessionStorage.setItem('location-calls', String(Number(sessionStorage.getItem('location-calls')) + 1));
+          setTimeout(() => success({ coords: { latitude: 59.33, longitude: 18.06, accuracy: 20 } } as GeolocationPosition), 250);
+        },
+      });
+    });
+    const app = new CommuterApp(page);
+    await app.mockDepartures();
+    await mockNearbyStops(page);
+    await app.open();
+    await page.evaluate(() => localStorage.setItem('nasta_settings', JSON.stringify({ language: 'en', design: 'viola', theme: 'light' })));
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    await page.getByRole('switch', { name: /Location services/i }).tap();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).tap();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('nasta_location_access_accepted'))).toBe('true');
+
+    for (let visit = 0; visit < 2; visit += 1) {
+      if (visit) await page.reload();
+      const dock = page.locator('.primary-dock');
+      await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
+      const surface = page.locator('.nearby-surface');
+      await expect(surface.getByRole('button', { name: /Allow location|Enable location/i })).toHaveCount(0);
+      await expect(surface.locator('.station-card').filter({ hasText: 'T-Centralen' })).toBeVisible();
+      await expect(surface.locator('.location-prompt')).toHaveCount(0);
+      await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
+      await page.locator('.page-slot .card-main').tap();
+      await expect(page.locator('.page-slot .card-main')).toHaveAttribute('aria-expanded', 'true');
+      await dock.getByRole('button', { name: 'Manage pages', exact: true }).tap();
+      await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Close editor', exact: true }).tap();
+      await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toHaveCount(0);
+      expect(await page.evaluate(() => sessionStorage.getItem('location-calls'))).toBe(String(visit + 1));
+    }
+  });
+
+  for (const access of ['prompt', 'granted', 'denied'] as const) {
+    test(`keeps menu controls responsive without automatically retrying ${access} location`, async ({ page }) => {
+      await page.addInitScript((access) => {
+        Object.defineProperty(navigator, 'permissions', {
+          configurable: true,
+          value: { query: async () => {
+            sessionStorage.setItem('permission-checks', String(Number(sessionStorage.getItem('permission-checks')) + 1));
+            return { state: access };
+          } },
+        });
+        Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+          configurable: true,
+          value: (_success: PositionCallback, failure: PositionErrorCallback) => {
+            sessionStorage.setItem('location-calls', String(Number(sessionStorage.getItem('location-calls')) + 1));
+            setTimeout(() => failure({ code: 3 } as GeolocationPositionError), 50);
+          },
+        });
+      }, access);
+      const app = new CommuterApp(page);
+      await app.mockDepartures();
+      await mockNearbyStops(page);
+      await app.open();
+      await page.evaluate(() => localStorage.setItem('nasta_settings', JSON.stringify({ language: 'en', design: 'viola', theme: 'light', locationServicesEnabled: true })));
+      await page.reload();
+
+      const dock = page.locator('.primary-dock');
+      for (let visit = 0; visit < 3; visit += 1) {
+        await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
+        await expect(page.locator('.nearby-surface .location-prompt button')).toBeVisible();
+        await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
+        await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toHaveAttribute('aria-current', 'page');
+      }
+      await dock.getByRole('button', { name: 'Manage pages', exact: true }).tap();
+      await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem('permission-checks'))).toBe('1');
+      expect(await page.evaluate(() => Number(sessionStorage.getItem('location-calls')))).toBe(access === 'granted' ? 1 : 0);
+    });
+  }
+});
+
 test('keeps user and stop markers locked to one geographic frame', async ({ page, context }, testInfo) => {
   const app = new CommuterApp(page);
   await app.mockDepartures();

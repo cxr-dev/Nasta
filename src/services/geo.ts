@@ -20,6 +20,7 @@ let locationSnapshot: LocationSnapshot = {
   access: 'unknown',
 };
 let locationRequest: Promise<[number, number] | null> | null = null;
+let locationRestore: Promise<[number, number] | null> | null = null;
 let sessionGeneration = 0;
 const locationListeners = new Set<(snapshot: LocationSnapshot) => void>();
 const distanceCache = new Map<string, number>();
@@ -138,30 +139,39 @@ export function requestLocation(): Promise<[number, number] | null> {
 /**
  * Restores location for an enabled app setting. A prior successful location response allows the
  * app to resume a browser permission reported as prompt; the browser still controls any prompt.
+ * Restore once per session so unavailable location cannot cause automatic retry loops.
  */
 export async function loadGrantedLocation(): Promise<[number, number] | null> {
   if (locationSnapshot.position) return locationSnapshot.position;
   if (locationRequest) return locationRequest;
+  if (locationRestore) return locationRestore;
 
-  publishLocationSnapshot({ ...locationSnapshot, isLoading: true });
-  const access = await getBrowserLocationAccess();
-  if (access === 'denied' || access === 'unsupported') {
-    if (access === 'denied') forgetLocationAccess();
-    publishLocationSnapshot({ ...locationSnapshot, isLoading: false, access });
-    return null;
-  }
-  if (access === 'prompt' && !hasRememberedLocationAccess()) {
-    publishLocationSnapshot({ ...locationSnapshot, isLoading: false, access });
-    return null;
-  }
-  if (access !== locationSnapshot.access) publishLocationSnapshot({ ...locationSnapshot, access });
-  return requestLocation();
+  const restoreGeneration = sessionGeneration;
+  locationRestore = (async () => {
+    publishLocationSnapshot({ ...locationSnapshot, isLoading: true });
+    const access = await getBrowserLocationAccess();
+    if (restoreGeneration !== sessionGeneration) return null;
+    if (locationSnapshot.position || locationRequest) return requestLocation();
+    if (access === 'denied' || access === 'unsupported') {
+      if (access === 'denied') forgetLocationAccess();
+      publishLocationSnapshot({ ...locationSnapshot, isLoading: false, access });
+      return null;
+    }
+    if (access === 'prompt' && !hasRememberedLocationAccess()) {
+      publishLocationSnapshot({ ...locationSnapshot, isLoading: false, access });
+      return null;
+    }
+    if (access !== locationSnapshot.access) publishLocationSnapshot({ ...locationSnapshot, access });
+    return requestLocation();
+  })();
+  return locationRestore;
 }
 
 /** Clears in-memory location and remembered app consent when the user disables Platsjänster. */
 export function clearLocationSession() {
   sessionGeneration += 1;
   locationRequest = null;
+  locationRestore = null;
   forgetLocationAccess();
   publishLocationSnapshot({ position: null, accuracy: null, isLoading: false, access: 'unknown' });
 }
