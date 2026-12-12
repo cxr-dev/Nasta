@@ -49,7 +49,7 @@ export function createNavigationDeck(options: {
   release(time: number): void;
   cancelDrag(): void;
   resumeInterrupted(): void;
-  goTo(destination: DeckDestination, historyMode?: HistoryMode): void;
+  goTo(destination: DeckDestination, historyMode?: HistoryMode, animate?: boolean): void;
   by(direction: -1 | 1): void;
   setReducedMotion(reduce: boolean): void;
   destroy(): void;
@@ -213,19 +213,20 @@ export function createNavigationDeck(options: {
       }
       emit();
     },
-    goTo(destination, historyMode = 'auto') {
+    goTo(destination, historyMode = 'auto', animate = true) {
       if (destroyed) return;
       const index = targetIndex(destination);
       if (index < 0) return;
       const source = committed;
       if (sameDestination(destination, committed) && !pending) return;
       const distance = Math.abs(index - committedIndex());
-      if (distance > 1) {
+      if (!animate || distance > 1) {
+        dragging = false;
         spring.jump(index * width);
         pending = null;
         committed = destination;
         emit();
-        options.onCommit({ from: source, to: destination, historyMode });
+        if (!sameDestination(source, destination)) options.onCommit({ from: source, to: destination, historyMode });
         return;
       }
       startSettle(destination, historyMode);

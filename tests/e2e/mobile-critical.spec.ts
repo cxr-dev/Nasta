@@ -124,7 +124,7 @@ test.describe("mobile critical commuter flow", () => {
 
     const activeCard = ".page-slot:not(.page-slot-preview) .departure-card .card-main";
     await expect(page.getByRole("heading", { name: "First page" })).toBeVisible();
-    await expect(page.locator(activeCard)).toHaveCSS("touch-action", "pan-y pinch-zoom");
+    await expect(page.locator(activeCard)).toHaveCSS("touch-action", "manipulation");
     await emitTouch("touchstart", 300, 300, activeCard);
     await emitTouch("touchmove", 180, 304, activeCard);
     await emitTouch("touchend", 60, 304, activeCard);
@@ -154,7 +154,7 @@ test.describe("mobile critical commuter flow", () => {
     await expect(page.getByRole("heading", { name: "First page" })).toBeVisible();
 
     const journeyCard = ".page-slot:not(.page-slot-preview) .journey-card .card-main";
-    await expect(page.locator(journeyCard)).toHaveCSS("touch-action", "pan-y pinch-zoom");
+    await expect(page.locator(journeyCard)).toHaveCSS("touch-action", "manipulation");
     await emitTouch("touchstart", 200, 300, journeyCard);
     await emitTouch("touchmove", 204, 410, journeyCard);
     await emitTouch("touchend", 204, 430, journeyCard);
@@ -273,7 +273,7 @@ test.describe("mobile critical commuter flow", () => {
     await expect(surface).toBeVisible();
     const station = surface.locator(".station-card").filter({ hasText: "T-Centralen" });
     await expect(station).toBeVisible({ timeout: 15_000 });
-    await expect(station).toHaveCSS("touch-action", "pan-y pinch-zoom");
+    await expect(station).toHaveCSS("touch-action", "manipulation");
 
     await station.evaluate((element) => {
       const emit = (type: string, x: number, y: number) => {

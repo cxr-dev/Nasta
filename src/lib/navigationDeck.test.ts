@@ -49,6 +49,18 @@ function settle(clock: ReturnType<typeof makeClock>): void {
 }
 
 describe('navigation deck', () => {
+  it('commits dock selections immediately and cancels an older slide', () => {
+    const { clock, commits, deck } = deckAt(1);
+    deck.goTo(destinations[2]);
+    clock.step();
+    deck.goTo(destinations[1], 'auto', false);
+    expect(deck.read()).toMatchObject({ moving: false, position: 1, committed: destinations[1] });
+    deck.goTo(destinations[2], 'auto', false);
+    expect(deck.read()).toMatchObject({ moving: false, position: 2, committed: destinations[2] });
+    settle(clock);
+    expect(commits).toEqual([{ from: destinations[1], to: destinations[2], historyMode: 'auto' }]);
+  });
+
   it('uses the grabbed presentation rather than the committed page', () => {
     const { clock, commits, deck } = deckAt(0);
     deck.by(1);

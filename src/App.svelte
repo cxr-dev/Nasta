@@ -141,7 +141,6 @@
   let deckController: ReturnType<typeof createNavigationDeck> | null = null;
   let touchIdentifier: number | null = null;
   let touchIntent: PageSwipeIntent = 'pending';
-  let touchEligible = false;
   let suppressNextClick = false;
   let suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
   const deckSlotElements = new Map<string, HTMLElement>();
@@ -741,12 +740,12 @@
     focusUtilityDestination(destination);
   }
 
-  function navigateDeckTo(position: number, historyMode: 'auto' | 'none' | 'replace' = 'auto') {
+  function navigateDeckTo(position: number, historyMode: 'auto' | 'none' | 'replace' = 'auto', animate = true) {
     const destination = deckDestinations[position];
     if (!destination) return;
     deckController?.update(deckDestinations, measureDeckWidth());
     deckController?.setReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    deckController?.goTo(destination, historyMode);
+    deckController?.goTo(destination, historyMode, animate);
   }
 
   function handlePageSwitch(pageId: string) {
@@ -920,15 +919,17 @@ function closeSettingsPanel() {
     }
     const touch = event.touches[0];
     clearClickSuppression();
+    if (pageSwipeIsExcludedTarget(event.target)) {
+      resetTouch();
+      return;
+    }
     touchIdentifier = touch.identifier;
     swipeStartX = touch.clientX;
     swipeStartY = touch.clientY;
     deckWidth = measureDeckWidth();
     touchIntent = 'pending';
-    touchEligible = !pageSwipeIsExcludedTarget(event.target);
-    // A down event freezes a live settle before intent is known. Excluded
-    // controls resume it on end, so their own gestures remain untouched.
-    deckController?.beginDrag(touch.clientX);
+    // Catch an in-flight swipe without turning a resting tap into navigation.
+    if (deckController?.read().moving) deckController.beginDrag(touch.clientX);
     pullTriggered = false;
   }
 
@@ -953,12 +954,12 @@ function closeSettingsPanel() {
     const dy = touch.clientY - swipeStartY;
     if (touchIntent === 'pending') {
       touchIntent = pageSwipeIntent(dx, dy);
-      if (touchIntent === 'horizontal' && !touchEligible) touchIntent = 'vertical';
       if (touchIntent === 'horizontal') {
         pageSwipeDragging = true;
+        deckController?.beginDrag(swipeStartX);
         armClickSuppression();
       } else if (touchIntent === 'vertical') {
-        deckController?.resumeInterrupted();
+        if (deckController?.read().moving) deckController.resumeInterrupted();
       }
     }
 
@@ -986,7 +987,6 @@ function closeSettingsPanel() {
 
   function resetTouch() {
     touchIdentifier = null;
-    touchEligible = false;
     touchIntent = 'pending';
     swipeStartX = 0;
     swipeStartY = 0;
@@ -995,7 +995,7 @@ function closeSettingsPanel() {
   function cancelTouchGesture() {
     if (touchIdentifier === null) return;
     if (pageSwipeDragging) deckController?.cancelDrag();
-    else deckController?.resumeInterrupted();
+    else if (deckController?.read().moving) deckController.resumeInterrupted();
     pageSwipeDragging = false;
     pullDistance = 0;
     pullTriggered = false;
@@ -1022,7 +1022,7 @@ function closeSettingsPanel() {
       await triggerManualRefresh();
       return;
     }
-    deckController?.resumeInterrupted();
+    if (deckController?.read().moving) deckController.resumeInterrupted();
     pullDistance = 0;
     resetTouch();
   }
@@ -1476,17 +1476,14 @@ function closeSettingsPanel() {
 
     {#if getSettings().design === 'viola' && pages.length > 0 && !editing && !showSettings && !quickAddPresenting && !activeFeatureContext}
       <nav class="primary-dock" aria-label={t.pageNavigation ?? 'Navigation'}>
-        <button type="button" class:active={utilityView === 'pages'} aria-label={t.departuresSection} aria-current={utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(pagePosition(activePageId ?? ''))}>
+        <button type="button" class:active={utilityView === 'pages'} aria-label={t.departuresSection} aria-current={utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(pagePosition(activePageId ?? ''), 'auto', false)}>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span>{t.departuresSection ?? 'Avgångar'}</span>
         </button>
-        <button type="button" class:active={utilityView !== 'pages'} aria-label={t.nearby} aria-current={utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
+        <button type="button" class:active={utilityView !== 'pages'} aria-label={t.nearby} aria-current={utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(deckDestinationIndex(deckDestinations, { kind: 'nearby' }), 'auto', false)}>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
-          <span>{t.nearby ?? 'Nära'}</span>
         </button>
         <button type="button" onclick={toggleEdit} aria-label={t.managePages}>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-          <span>{t.managePages}</span>
         </button>
       </nav>
     {/if}
@@ -1547,14 +1544,14 @@ function closeSettingsPanel() {
     font: inherit;
     font-size: 11px;
     cursor: pointer;
-    transition: background-color 160ms ease-out, transform 160ms ease-out;
+    touch-action: manipulation;
+    transition: transform 100ms ease-out;
   }
   .primary-dock button.active { background: var(--accent); color: var(--text-on-accent); }
   .primary-dock button:active { transform: scale(.97); }
-  .primary-dock button:not(.active) span { display: none; }
   .primary-dock svg { width: 19px; height: 19px; flex: 0 0 auto; }
   @media (hover: hover) { .primary-dock button:not(.active):hover { background: var(--surface-hover); } }
-  @media (prefers-reduced-motion: reduce) { .primary-dock button { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .primary-dock button { transition: none !important; } }
 
   :global(*) {
     margin: 0;
@@ -1756,7 +1753,7 @@ function closeSettingsPanel() {
 
   .page-slot :global(.card-main),
   .nearby-viewport :global(.station-card) {
-    touch-action: pan-y pinch-zoom;
+    touch-action: manipulation;
   }
 
   .page-slot-preview {

@@ -3,6 +3,8 @@ import { type Page } from "@playwright/test";
 import { emitTouch, readOffset } from './support/motion';
 import type { TestPage } from './support/commuterApp';
 
+test.use({ hasTouch: true });
+
 const pages: TestPage[] = [
   {
     id: 'native-motion-a', name: 'Morning', segments: [{
@@ -58,22 +60,76 @@ async function mockTransit(page: Page): Promise<{ delayFutureDepartures(): void 
   return { delayFutureDepartures: () => { futureDepartureDelay = 750; } };
 }
 
-async function openMotionApp(page: Page, seededPages = pages, useTestClock = true): Promise<{ delayFutureDepartures(): void }> {
+async function openMotionApp(page: Page, seededPages = pages, useTestClock = true, design = 'classic'): Promise<{ delayFutureDepartures(): void }> {
   const transit = await mockTransit(page);
-  await page.addInitScript((seededPages) => {
+  await page.addInitScript(({ seededPages, design }) => {
     localStorage.clear();
-    localStorage.setItem('nasta_settings', JSON.stringify({ language: 'en', theme: 'light' }));
+    localStorage.setItem('nasta_settings', JSON.stringify({ language: 'en', theme: 'light', design }));
     localStorage.setItem('nasta_routes', JSON.stringify(seededPages));
-  }, seededPages);
+  }, { seededPages, design });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/Nasta/', { waitUntil: 'domcontentloaded' });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect(page.getByRole('heading', { name: seededPages[0].name })).toBeVisible();
+  if (design === 'viola') await expect(page.locator('.primary-dock')).toBeVisible();
+  else await expect(page.getByRole('heading', { name: seededPages[0].name })).toBeVisible();
   if (useTestClock) await page.clock.install();
   return transit;
 }
 
 test.describe('native motion regressions', () => {
+  test('keeps the Viola dock icon-only with accessible names', async ({ page }) => {
+    await openMotionApp(page, [pages[0]], true, 'viola');
+    const dock = page.locator('.primary-dock');
+    await expect(dock).toHaveText('');
+    await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toBeVisible();
+    await expect(dock.getByRole('button', { name: 'Nearby', exact: true })).toBeVisible();
+    await expect(dock.getByRole('button', { name: 'Manage pages', exact: true })).toBeVisible();
+  });
+
+  for (const selector of ['.primary-dock button:first-child', '.page-slot .card-main']) {
+    test(`a resting Viola tap does not start page navigation on ${selector}`, async ({ page }) => {
+      await openMotionApp(page, [pages[0]], true, 'viola');
+      await emitTouch(page, selector, 'touchstart', 100, 300);
+      await page.clock.runFor(16);
+      expect(await page.locator('.deck-moving').count()).toBe(0);
+      expect(await page.locator('.nearby-viewport').count()).toBe(0);
+      await emitTouch(page, selector, 'touchend', 100, 300);
+    });
+  }
+
+  test('Viola dock selections are usable immediately and can be reversed by touch', async ({ page }) => {
+    await openMotionApp(page, [pages[0]], true, 'viola');
+    const nearby = page.locator('.primary-dock').getByRole('button', { name: 'Nearby', exact: true });
+    const home = page.locator('.primary-dock').getByRole('button', { name: 'Departures', exact: true });
+    const selectedColor = await home.evaluate(element => getComputedStyle(element).backgroundColor);
+    await nearby.tap();
+    await page.clock.runFor(16);
+    expect(await nearby.getAttribute('aria-current')).toBe('page');
+    expect(await nearby.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(selectedColor);
+    expect(await page.locator('.nearby-viewport').getAttribute('inert')).toBeNull();
+    await home.tap();
+    await page.clock.runFor(16);
+    expect(await home.getAttribute('aria-current')).toBe('page');
+    await page.locator('.page-slot .card-main').tap();
+    await expect(page.locator('.page-slot .card-main')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('.primary-dock').getByRole('button', { name: 'Manage pages', exact: true }).tap();
+    await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toBeVisible();
+  });
+
+  test('Viola departure cards acknowledge collapse immediately and accept another tap', async ({ page }) => {
+    await openMotionApp(page, [pages[0]], true, 'viola');
+    const card = page.locator('.page-slot .card-main');
+    await card.tap();
+    await page.clock.runFor(320);
+    await expect(card).toHaveAttribute('aria-expanded', 'true');
+    await card.tap();
+    await page.clock.runFor(16);
+    expect(await card.getAttribute('aria-expanded')).toBe('false');
+    await card.tap();
+    await page.clock.runFor(320);
+    await expect(card).toHaveAttribute('aria-expanded', 'true');
+  });
+
   test('keeps deck position continuous when a touch interrupts settling', async ({ page }) => {
     await openMotionApp(page);
     await page.keyboard.press('ArrowRight');

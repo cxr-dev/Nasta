@@ -43,7 +43,7 @@ test('@mobile-core @mobile-smoke keeps Nearby ready across fast round trips', as
   await page.clock.install();
 
   // Nearby and its map must mount while the outgoing screen is still moving.
-  await page.locator('.primary-dock button').nth(1).click();
+  await page.keyboard.press('ArrowRight');
   await page.clock.runFor(32);
   await expect(page.locator('.nearby-viewport')).toHaveClass(/deck-moving/);
   const nearby = page.locator('.nearby-panel');

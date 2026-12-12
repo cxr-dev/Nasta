@@ -50,6 +50,12 @@ test.describe("PWA runtime", () => {
       return width;
     });
     expect(width).toBe(960);
+    const dock = page.locator('.primary-dock');
+    await expect(dock).toHaveText('');
+    await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
+    await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeVisible();
+    await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
+    await expect(page.locator('h1.page-title')).toContainText('at your pace.');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Themes' }).click();
     await page.getByRole('button', { name: /^Classic / }).click();

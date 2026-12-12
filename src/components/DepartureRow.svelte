@@ -2,7 +2,6 @@
   import type { Segment } from "../types/page";
   import type { Departure, DepartureStatus } from "../stores/departureStore.svelte";
   import { alertTriangle, handStop, tool, cloudRain, cloudSnow, cloudLightning, windIcon, snowflake, infoCircle, moonIcon, shareGlyph } from "../icons/departureIcons";
-  import { tick } from 'svelte';
   import gsap from 'gsap';
   import RouteStopsPreview from "./RouteStopsPreview.svelte";
   import { dismissedStore } from "../stores/dismissedStore.svelte";
@@ -124,7 +123,6 @@
   );
 
   let panelEl: HTMLDivElement | undefined = $state();
-  let collapsing = $state(false);
   let showAllMessages = $state(false);
 
   let urgency = $derived(departure ? getDepartureUrgency(departure, now) : 'later');
@@ -180,34 +178,18 @@
   );
 
   function handleToggle() {
-    if (isExpanded) {
-      const rm = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (rm) { ontoggle?.(); return; }
-      collapsing = true;
-      tick().then(() => {
-        if (!panelEl) { collapsing = false; ontoggle?.(); return; }
-        gsap.to(panelEl, {
-          height: 0, opacity: 0,
-          duration: 0.2, ease: 'power2.in',
-          onComplete: () => {
-            collapsing = false;
-            ontoggle?.();
-          },
-        });
-      });
-    } else {
-      ontoggle?.();
-    }
+    ontoggle?.();
   }
 
   $effect(() => {
     if (!isExpanded || !panelEl) return;
     const rm = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (rm) return;
-    gsap.fromTo(panelEl,
-      { height: 0, opacity: 0 },
-      { height: 'auto', opacity: 1, duration: 0.28, ease: 'power2.out', clearProps: 'height,opacity' },
+    const animation = gsap.fromTo(panelEl,
+      { opacity: 0 },
+      { opacity: 1, duration: 0.12, ease: 'power2.out', clearProps: 'opacity' },
     );
+    return () => { animation.kill(); };
   });
 
   $effect(() => {
@@ -410,8 +392,8 @@
 
   <!-- toolbar moved inside expanded panel to avoid overlapping collapsed content -->
 
-  {#if isExpanded || collapsing}
-    <div bind:this={panelEl} class="expanded-panel" class:collapsing id={segment.id}>
+  {#if isExpanded}
+    <div bind:this={panelEl} class="expanded-panel" id={segment.id}>
         <div class="expanded-actions">
           <RouteStopsPreview {segment} showAll={showAllStops} onShowAllChange={onShowAllStopsChange} />
           {#await loadMapPreview() then { default: MapPreview }}
@@ -757,9 +739,6 @@
 
   .expanded-panel {
     overflow: hidden;
-  }
-  .expanded-panel.collapsing {
-    pointer-events: none;
   }
   .inline-action {
     width: 44px;
