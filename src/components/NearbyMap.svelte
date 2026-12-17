@@ -26,9 +26,9 @@
   const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
   const DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
-  let { active, retainOnDeactivate = false, location, stops = [], selectedId = null, boardStop = null, includeLocationWithBoardStop = false, interactionMode = 'embedded', resetViewToken = 0, label, locationLabel = 'You are here', route = [], routeGeometry = [], center = null, fitStops = false, showLocationMarker = true, markerStyle = 'dot', markerDetail, onSelectStop, onLoading, onReady, onFatalError }: {
+  let { active, retainOnDeactivate = false, location, stops = [], selectedId = null, boardStop = null, includeLocationWithBoardStop = false, interactionMode = 'embedded', resetViewToken = 0, label, locationLabel = 'You are here', route = [], routeGeometry = [], center = null, fitStops = false, showLocationMarker = true, markerStyle = 'dot', markerDetail, focusStop = null, onSelectStop, onLoading, onReady, onFatalError }: {
     active: boolean; retainOnDeactivate?: boolean; location: LocationSnapshot; stops?: TransitStopSearchResult[]; selectedId?: string | null;
-    boardStop?: TransitStopSearchResult | null; includeLocationWithBoardStop?: boolean; interactionMode?: 'embedded' | 'fullscreen'; resetViewToken?: number; label: string; locationLabel?: string; route?: Array<{ name: string; coord: [number, number] | null }>; routeGeometry?: Array<[number, number]>; center?: [number, number] | null; fitStops?: boolean; showLocationMarker?: boolean; markerStyle?: 'dot' | 'label' | 'selected-label'; markerDetail?: (stop: TransitStopSearchResult) => string; onSelectStop?: (stop: TransitStopSearchResult) => void;
+    boardStop?: TransitStopSearchResult | null; includeLocationWithBoardStop?: boolean; interactionMode?: 'embedded' | 'fullscreen'; resetViewToken?: number; label: string; locationLabel?: string; route?: Array<{ name: string; coord: [number, number] | null }>; routeGeometry?: Array<[number, number]>; center?: [number, number] | null; fitStops?: boolean; showLocationMarker?: boolean; markerStyle?: 'dot' | 'icon' | 'label' | 'selected-label'; markerDetail?: (stop: TransitStopSearchResult) => string; focusStop?: { coord: [number, number]; revealOnly: boolean } | null; onSelectStop?: (stop: TransitStopSearchResult) => void;
     onLoading?: () => void; onReady?: () => void; onFatalError?: () => void;
   } = $props();
 
@@ -129,7 +129,9 @@
     const element = document.createElement(interactive ? 'button' : 'div');
     if (element instanceof HTMLButtonElement) element.type = 'button';
     const showLabel = markerStyle === 'label' || (markerStyle === 'selected-label' && selected);
-    element.className = `nearby-stop-marker${selected ? ' selected' : ''}${showLabel ? ' nearby-stop-marker-card' : ''}`;
+    const showIcon = markerStyle === 'icon' || showLabel;
+    element.className = `nearby-stop-marker${selected ? ' selected' : ''}${showLabel ? ' nearby-stop-marker-card' : ''}${markerStyle === 'icon' ? ' nearby-stop-marker-icon' : ''}`;
+    if (markerStyle === 'icon') element.style.zIndex = selected ? '3' : '1';
     element.setAttribute('aria-label', stop.name);
     element.title = stop.name;
     if (showLabel) element.style.zIndex = selected ? '2' : '1';
@@ -140,13 +142,15 @@
     const center = document.createElement('span');
     center.className = 'nearby-stop-marker-center';
     center.setAttribute('aria-hidden', 'true');
-    if (showLabel) {
+    if (showIcon) {
       if (stop.modes.includes('metro')) {
         dot.textContent = 'T';
       } else {
         const icon = transportIcons[getTransportType(stop.modes[0])];
         dot.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><g transform="${icon.transform}">${icon.body}</g></svg>`;
       }
+    }
+    if (showLabel) {
       const copy = document.createElement('span');
       copy.className = 'nearby-stop-marker-copy';
       const name = document.createElement('span');
@@ -160,10 +164,15 @@
         copy.append(detail);
       }
       element.append(dot, copy);
+    } else if (showIcon) {
+      element.append(dot);
     } else {
       element.append(dot, center);
     }
-    if (interactive) element.addEventListener('click', () => onSelectStop?.(stop));
+    if (interactive) {
+      if (markerStyle === 'icon') element.setAttribute('aria-pressed', String(selected));
+      element.addEventListener('click', () => onSelectStop?.(stop));
+    }
     return element;
   }
   function locationElement() {
@@ -348,6 +357,20 @@
   $effect(() => { active; stops; selectedId; boardStop; includeLocationWithBoardStop; route; routeGeometry; center; fitStops; location.position; markerStyle; markerDetail; showLocationMarker; if (active) updateMarkers(); });
   $effect(() => { setMapInteractionMode(interactionMode); resize(); });
   $effect(() => {
+    const target = focusStop;
+    if (!target || !ready || !active || !map || interactionMode !== 'fullscreen') return;
+    const frame = requestAnimationFrame(() => {
+      if (!map || !host) return;
+      const lngLat = [target.coord[1], target.coord[0]];
+      const point = map.project(lngLat);
+      const { clientWidth: width, clientHeight: height } = host;
+      if (target.revealOnly && point.x >= 40 && point.x <= width - 58 && point.y >= 72 && point.y <= height * .48) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      map.easeTo({ center: lngLat, offset: [0, -Math.round(height * .18)], duration: reduced ? 0 : 210 });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  $effect(() => {
     const token = resetViewToken;
     if (!token || token === handledResetViewToken || !map) return;
     handledResetViewToken = token;
@@ -401,6 +424,8 @@
   :global(.nearby-stop-marker-dot) { width: 25px; height: 25px; border: 3px solid var(--surface); background: var(--text-secondary); box-shadow: 0 1px 4px color-mix(in srgb, var(--text) 28%, transparent); }
   :global(.nearby-stop-marker-center) { width: 7px; height: 7px; background: var(--surface); }
   :global(.nearby-stop-marker.selected .nearby-stop-marker-dot) { background: var(--accent); transform: scale(1.12); }
+  :global(.nearby-stop-marker-icon .nearby-stop-marker-dot) { display: grid; place-items: center; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-elevated); color: var(--text); font-size: 15px; font-weight: 850; }
+  :global(.nearby-stop-marker-icon.selected .nearby-stop-marker-dot) { background: var(--accent); color: var(--text-on-accent); border-color: var(--surface); box-shadow: 0 0 0 2px var(--accent), 0 2px 6px var(--shadow-tint); }
   :global(.nearby-stop-marker-card) { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: max-content; min-width: 44px; height: auto; min-height: 40px; padding: 5px 11px 5px 6px; border: 1px solid color-mix(in srgb, var(--border) 78%, transparent); border-radius: 999px; background: var(--surface-elevated); color: var(--text); box-shadow: 0 3px 11px var(--shadow-tint); text-align: left; white-space: nowrap; }
   :global(.nearby-stop-marker-card .nearby-stop-marker-dot) { position: relative; display: grid; place-items: center; width: 25px; height: 25px; flex: 0 0 25px; border: 0; background: var(--surface-emphasis); color: var(--accent); box-shadow: none; font-family: 'Viola', sans-serif; font-size: 11px; font-weight: 700; }
   :global(.nearby-stop-marker-card.selected) { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }

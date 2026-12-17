@@ -19,10 +19,10 @@
   import { rankStopSearchResults } from '../services/stopSearchRanking';
   import { createNearbySession, type NearbySession, type NearbySessionSnapshot } from '../services/nearbySession';
   import MapViewer from './MapViewer.svelte';
-  import FullscreenMapSurface from './FullscreenMapSurface.svelte';
+  import NearbyMapViewport from './NearbyMapViewport.svelte';
+  import NearbyMapDrawer from './NearbyMapDrawer.svelte';
   import NearbyMap from './NearbyMap.svelte';
   import StationTopbar from './StationTopbar.svelte';
-  import SurfaceControl from './SurfaceControl.svelte';
   import StationDepartureCard from './StationDepartureCard.svelte';
   import TransportIcon from './TransportIcon.svelte';
   type LocationStatusState = 'off' | 'searching' | 'ready' | 'blocked' | 'unavailable' | 'permission';
@@ -110,6 +110,9 @@
   let mounted = $state(false);
   let utilityActive = $state(false);
   let nearbyMapFullscreen = $state(false);
+  let mapStop = $state<TransitStopSearchResult | null>(null);
+  let mapFocus = $state<{ coord: [number, number]; revealOnly: boolean } | null>(null);
+  let mapResetToken = $state(0);
   let surfaceEl = $state<HTMLElement | null>(null);
 
   let displayedStops = $derived(query.trim().length >= 2 ? searchResults : nearbyStops);
@@ -277,9 +280,9 @@
     return departure.minutes > 0 && departure.minutes <= 3 ? (t.departureSoon ?? 'Snart') : '';
   }
 
-  function selectStopFromMap(stop: TransitStopSearchResult) {
-    nearbyMapFullscreen = false;
-    selectStop(stop);
+  function selectStopFromMap(stop: TransitStopSearchResult, revealOnly: boolean) {
+    mapStop = stop;
+    if (stop.coord) mapFocus = { coord: stop.coord, revealOnly };
   }
 
   function copyBoardDiagnostics() {
@@ -373,7 +376,6 @@
   $effect.pre(() => {
     // Release the shared session before the home preview's effects reactivate it.
     if (preview) {
-      nearbyMapFullscreen = false;
       showNetworkMap = false;
       deactivate();
     }
@@ -523,12 +525,11 @@
       {onOpenSettings}
       viola={settings.design === 'viola'}
     />
-    {#if hasLocation && locationEnabled}
-      <FullscreenMapSurface
-        id="nearby-map"
-        portalFullscreen
-        label={t.nearbyMap ?? 'Karta över hållplatser i närheten'}
-        bind:active={nearbyMapFullscreen}
+    {#if (hasLocation && locationEnabled) || nearbyMapFullscreen}
+      <NearbyMapViewport
+        label={t.nearbyMap}
+        enabled={!preview && view === 'nearby' && hasLocation && locationEnabled}
+        bind:fullscreen={nearbyMapFullscreen}
       >
       {#snippet content(state)}
       <div
@@ -542,11 +543,17 @@
             retainOnDeactivate
             {location}
             stops={displayedStops}
-            {selectedId}
+            selectedId={mapStop?.id ?? null}
+            focusStop={state.fullscreen ? mapFocus : null}
+            resetViewToken={mapResetToken}
+            markerStyle="icon"
             label={t.nearbyMap ?? 'Karta över hållplatser i närheten'}
             locationLabel={t.youAreHere ?? t.nearbyLocationReady ?? 'Du är här'}
             interactionMode={state.fullscreen ? 'fullscreen' : 'embedded'}
-            onSelectStop={selectStopFromMap}
+            onSelectStop={(stop) => {
+              if (!state.fullscreen) state.open();
+              selectStopFromMap(stop, state.fullscreen);
+            }}
             onLoading={() => { nearbyMapReady = false; }}
             onReady={() => { nearbyMapReady = true; }}
             onFatalError={() => { nearbyMapError = true; }}
@@ -557,17 +564,37 @@
         {/snippet}
       </svelte:boundary>
       {#if state.fullscreen}
-        <div class="nearby-map-close"><SurfaceControl kind="close" tone="overlay" label={t.minimizeMap ?? 'Förminska kartan'} onclick={state.close} /></div>
+        <div class="nearby-map-tools">
+          <button type="button" class="map-tool" data-map-close aria-label={t.minimizeMap} onclick={state.close}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="map-tool" aria-label={t.mapRecenter} onclick={() => { mapResetToken += 1; }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
       {:else}
-        <button type="button" class="nearby-map-expand" aria-label={t.expandMap ?? 'Förstora kartan'} onclick={state.open}>
+        <button type="button" class="nearby-map-expand" data-map-expand aria-label={t.expandMap ?? 'Förstora kartan'} onclick={state.open}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       {/if}
       <div class:visible={!nearbyMapReady && !nearbyMapError} class="map-skeleton" aria-hidden="true"></div>
       {#if nearbyMapError}<div class="map-fallback"><span>{t.mapUnavailable ?? 'Kartan är inte tillgänglig. Listan fungerar fortfarande.'}</span><button type="button" onclick={retryNearbyMap}>{t.retry ?? 'Försök igen'}</button></div>{/if}
+      {#if state.fullscreen}
+        <NearbyMapDrawer
+          stop={mapStop}
+          stops={displayedStops}
+          {query}
+          searching={searching || loading}
+          {searchError}
+          onQuery={(value) => { query = value; handleSearchInput(); }}
+          onPick={(stop) => selectStopFromMap(stop, false)}
+          onClear={() => { mapStop = null; mapFocus = null; }}
+          formatDistance={stopDistance}
+        />
+      {/if}
       </div>
       {/snippet}
-      </FullscreenMapSurface>
+      </NearbyMapViewport>
     {/if}
     <div class="nearby-content">
       <div class="search-wrap">
@@ -615,10 +642,16 @@
   .utility-panel { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
   .board-panel { transform: translate3d(100%, 0, 0); }
   .map-wrap { position: relative; height: clamp(176px, 23dvh, 240px); flex: 0 0 auto; overflow: hidden; background: var(--surface-emphasis); --map-control-safe-top: env(safe-area-inset-top, 0px); }
-  .map-wrap.nearby-map-fullscreen { position: absolute; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; touch-action: none; }
-  .nearby-map-expand, .nearby-map-close { position: absolute; z-index: 3; right: 12px; }
+  .map-wrap.nearby-map-fullscreen { position: absolute; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+  .nearby-map-expand, .nearby-map-tools { position: absolute; z-index: 5; right: max(12px, env(safe-area-inset-right, 0px)); }
   .nearby-map-expand { top: 12px; }
-  .nearby-map-close { top: calc(12px + var(--map-control-safe-top)); }
+  .nearby-map-tools { top: calc(12px + var(--map-control-safe-top)); display: grid; gap: 8px; }
+  .map-tool { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: 0 2px 8px var(--shadow-tint); cursor: pointer; }
+  .map-tool svg { width: 20px; height: 20px; }
+  .map-tool:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); }
+  .nearby-map-fullscreen .map-fallback { inset: calc(66px + var(--map-control-safe-top)) 65px auto 12px; z-index: 2; }
+  .nearby-map-fullscreen :global(.maplibregl-ctrl-bottom-right) { bottom: auto; right: auto; top: calc(12px + var(--map-control-safe-top)); left: max(12px, env(safe-area-inset-left, 0px)); }
+  .nearby-map-fullscreen :global(.maplibregl-ctrl-attrib.maplibregl-compact) { float: left; }
   .nearby-map-expand { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: var(--text); color: var(--surface); cursor: pointer; }
   .nearby-map-expand:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
   .nearby-map-expand svg { width: 20px; height: 20px; }
@@ -654,7 +687,7 @@
   /* Viola extends the shared layout without changing Classic. */
   .nearby-surface.viola {
     font-family: 'Viola', sans-serif;
-.map-wrap { position: relative; height: clamp(220px, 34dvh, 300px); flex: 0 0 auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 24px; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); box-shadow: 0 8px 24px var(--shadow-tint); --map-control-safe-top: env(safe-area-inset-top, 0px); }
+.map-wrap:not(.nearby-map-fullscreen) { position: relative; height: clamp(220px, 34dvh, 300px); flex: 0 0 auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 24px; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); box-shadow: 0 8px 24px var(--shadow-tint); --map-control-safe-top: env(safe-area-inset-top, 0px); }
 .nearby-map-expand { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--surface-elevated); color: var(--accent); box-shadow: 0 3px 12px var(--shadow-tint); cursor: pointer; }
 .map-skeleton { position: absolute; inset: 0; z-index: 1; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
 .station-list { display: grid; gap: 9px; padding: 0 16px 100px; }

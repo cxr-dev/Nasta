@@ -299,7 +299,7 @@ test("Nearby fullscreen covers the viewport and keeps the existing map", { tag: 
   await expect(fullscreen).toHaveCount(0);
   await expect(embeddedCanvas).toBeVisible();
   expect(await embeddedCanvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
-  await expect(panel.locator(".fullscreen-map-surface + .nearby-content")).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
 });
 
 test("keeps route stops and map in one vertical reading flow at desktop width", async ({ page }) => {
@@ -315,4 +315,102 @@ test("keeps route stops and map in one vertical reading flow at desktop width", 
   await expect(routeStops).toBeVisible();
   await expect(mapSection).toBeVisible();
   await expect(routeStops.locator(".stop-list li").first()).toBeVisible();
+});
+
+test("Nearby map keeps the exact stop, both directions, and its fullscreen state", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page, context, baseURL, browserName, isMobile }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["geolocation"], { origin: new URL(baseURL!).origin });
+  await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
+  await openApp(page, "viola");
+
+  const stops = [
+    { id: 101, name: "Kampementsbacken", lat: 59.333, lon: 18.056, transport_modes: ["BUS"] },
+    { id: 102, name: "Östhammarsgatan", lat: 59.333, lon: 18.066, transport_modes: ["BUS"] },
+  ];
+  await page.route("**/v1/sites*", (route) => route.fulfill({ json: stops }));
+  let delayFirstStop = false;
+  let delayNextResponse = false;
+  let respondToFirstStop: () => void = () => {};
+  const waitForFirstStop = new Promise<void>((resolve) => { respondToFirstStop = resolve; });
+  await page.route("**/sites/*/departures**", async (route) => {
+    const first = new URL(route.request().url()).pathname.includes("/101/");
+    if (first && delayFirstStop && !delayNextResponse) {
+      delayNextResponse = true;
+      await waitForFirstStop;
+    }
+    const rows = first ? [["99", 1, "Gärdet", 7]] : [
+      ["1", 1, "Frihamnen", 3], ["91", 1, "Hornstull", 5], ["1", 2, "Stora Essingen", 8],
+    ];
+    await route.fulfill({ json: { departures: rows.map(([line, direction, destination, minutes]) => ({
+      line: { designation: line, transport_mode: "BUS" },
+      direction_code: direction, destination, display: `${minutes} min`,
+      expected: new Date(Date.now() + Number(minutes) * 60_000).toISOString(),
+    })) } }).catch(() => undefined); // A correctly cancelled request may already be gone.
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Nearby", exact: true }).click();
+  await page.getByRole("button", { name: "Enable location" }).click();
+
+  const panel = page.locator(".nearby-panel");
+  await expect(panel.locator(".station-card")).toHaveCount(2);
+  await expect(panel.locator(".station-card").first()).not.toContainText("Loading");
+  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
+  const map = page.getByRole("dialog", { name: "Map of nearby stops" });
+  const drawer = map.getByRole("region", { name: "Departure panel" });
+  const firstStop = map.locator(".nearby-stop-marker").and(map.getByRole("button", { name: "Kampementsbacken", exact: true }));
+  const secondStop = map.locator(".nearby-stop-marker").and(map.getByRole("button", { name: "Östhammarsgatan", exact: true }));
+  await expect(firstStop.locator("svg")).toHaveCount(1);
+  delayFirstStop = true;
+  try {
+    await firstStop.click();
+    await expect(drawer.getByRole("heading", { name: "Kampementsbacken", exact: true })).toBeVisible();
+    await expect.poll(() => delayNextResponse).toBe(true);
+    await secondStop.click();
+    await expect(drawer.getByRole("heading", { name: "Östhammarsgatan", exact: true })).toBeVisible();
+    await expect(secondStop).toHaveAttribute("aria-pressed", "true");
+    await expect(map).toBeVisible();
+    await expect(drawer.getByText("Frihamnen", { exact: true })).toBeVisible();
+  } finally { respondToFirstStop(); }
+  await expect(drawer.getByText("Gärdet", { exact: true })).toHaveCount(0);
+
+  await drawer.getByRole("button", { name: "Line 1", exact: true }).click();
+  await expect(drawer.getByText("Frihamnen", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Stora Essingen", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Hornstull", { exact: true })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "All lines" }).click();
+  await expect(drawer.getByText("Hornstull", { exact: true })).toBeVisible();
+
+  await page.screenshot({ path: testInfo.outputPath("map-sheet.png") });
+  const handle = drawer.locator(".grip");
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (isMobile && browserName === "chromium") {
+    const input = await context.newCDPSession(page);
+    await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 6; i++) {
+      await input.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - 25 * i }] });
+    }
+    await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await input.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 150, { steps: 6 });
+    await page.mouse.up();
+  }
+  await expect(drawer).toHaveAttribute("data-snap", "full");
+  await handle.click();
+  await expect(drawer).toHaveAttribute("data-snap", "peek");
+  await expect(map.locator("canvas")).toBeVisible();
+
+  await map.getByRole("button", { name: "Minimize map" }).click();
+  await expect(map).toHaveCount(0);
+  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
+  await expect(map).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(map).toHaveCount(0);
+  await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
+  expect(errors).toEqual([]);
 });

@@ -533,7 +533,8 @@ test('opens the Nearby map fullscreen with a history-backed close action', async
 
   const dialog = page.getByRole('dialog', { name: /map/i });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveCSS('touch-action', 'none');
+  await expect(dialog.locator('.nearby-map')).toHaveCSS('touch-action', 'none');
+  await expect(dialog.locator('.drawer-scroll')).toHaveCSS('touch-action', 'pan-y');
   expect(await page.evaluate(() => history.length)).toBe(historyBefore + 1);
   await dialog.getByRole('button', { name: /minimize map/i }).click();
   await expect(dialog).toHaveCount(0);
