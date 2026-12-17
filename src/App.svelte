@@ -887,6 +887,11 @@ function toggleEdit() {
   }
 }
 
+function navigateFromDock(position: number) {
+  if (editing) toggleEdit();
+  navigateDeckTo(position, 'auto', false);
+}
+
 function openSettingsPanel() {
   settingsRequested = true;
   showSettings = true;
@@ -1214,6 +1219,20 @@ function closeSettingsPanel() {
   });
 </script>
 
+{#snippet primaryDock(inEditor: boolean)}
+  <nav class="primary-dock" class:editor-dock={inEditor} aria-label={t.pageNavigation ?? 'Navigation'}>
+    <button type="button" class:active={!inEditor && utilityView === 'pages'} aria-label={t.departuresSection} aria-current={!inEditor && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class:active={!inEditor && utilityView !== 'pages'} aria-label={t.nearby} aria-current={!inEditor && utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
+    </button>
+    <button type="button" class:active={inEditor} aria-current={inEditor ? 'page' : undefined} onclick={toggleEdit} aria-label={t.managePages}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    </button>
+  </nav>
+{/snippet}
+
 <svelte:window onkeydown={handleKeyDown} />
 
 <ErrorBoundary>
@@ -1389,6 +1408,10 @@ function closeSettingsPanel() {
 
     {/if}
 
+    {#snippet editorDock()}
+      {@render primaryDock(true)}
+    {/snippet}
+
     {#if editorRequested && !hasNoRoutes && page}
       <DeferredSurface load={() => import('./components/PageEditor.svelte')} onClose={() => { editorRequested = false; toggleEdit(); }}>
       {#snippet children(PageEditor)}
@@ -1398,6 +1421,7 @@ function closeSettingsPanel() {
         isOpen={editing}
         onClose={toggleEdit}
         onSwitchPage={handlePageSwitch}
+        dock={settings.design === 'viola' ? editorDock : undefined}
       />
       {/snippet}
     </DeferredSurface>
@@ -1474,18 +1498,8 @@ function closeSettingsPanel() {
       </Sheet>
     {/if}
 
-    {#if getSettings().design === 'viola' && pages.length > 0 && !editing && !showSettings && !quickAddPresenting && !activeFeatureContext}
-      <nav class="primary-dock" aria-label={t.pageNavigation ?? 'Navigation'}>
-        <button type="button" class:active={utilityView === 'pages'} aria-label={t.departuresSection} aria-current={utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(pagePosition(activePageId ?? ''), 'auto', false)}>
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-        <button type="button" class:active={utilityView !== 'pages'} aria-label={t.nearby} aria-current={utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateDeckTo(deckDestinationIndex(deckDestinations, { kind: 'nearby' }), 'auto', false)}>
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
-        </button>
-        <button type="button" onclick={toggleEdit} aria-label={t.managePages}>
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-        </button>
-      </nav>
+    {#if settings.design === 'viola' && pages.length > 0 && !editing && !showSettings && !quickAddPresenting && !activeFeatureContext}
+      {@render primaryDock(false)}
     {/if}
   </main>
 </ErrorBoundary>
@@ -1528,6 +1542,13 @@ function closeSettingsPanel() {
     box-shadow: 0 8px 25px #00000022;
     transform: translateX(-50%);
   }
+  .primary-dock.editor-dock {
+    position: static;
+    flex-shrink: 0;
+    margin: 0 auto 16px;
+    transform: none;
+  }
+
   .primary-dock button {
     display: flex;
     flex: 1;

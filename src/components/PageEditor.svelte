@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { Page } from '../types/page';
   import { renamePage, reorderPages } from '../stores/pageStore.svelte';
   import { setActivePage, createPage, deletePage } from '../stores/pageStore.svelte';
@@ -223,13 +224,15 @@
     activePageId,
     isOpen,
     onClose,
-    onSwitchPage
+    onSwitchPage,
+    dock,
   }: {
     pages: Page[];
     activePageId: string;
     isOpen: boolean;
     onClose: () => void;
     onSwitchPage: (pageId: string) => void;
+    dock?: Snippet;
   } = $props();
 
   let renameId = $state<string | null>(null);
@@ -495,6 +498,10 @@
           <span>{t.addPage}</span>
         </button>
       </div>
+
+      {#if isOpen}
+        {@render dock?.()}
+      {/if}
 
       {#if menuState}
         <Sheet
