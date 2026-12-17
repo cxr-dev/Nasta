@@ -186,6 +186,44 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   await expect(editor).toBeHidden();
 });
 
+test('Viola opens Manage pages without fading or swapping dialogs on mobile', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  let releaseEditor = () => {};
+  const waitForEditor = new Promise<void>(resolve => { releaseEditor = resolve; });
+  await page.route('**/assets/PageEditor-*.js', async route => {
+    await waitForEditor;
+    await route.continue();
+  });
+  const manage = page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Manage pages' });
+  const editor = page.getByRole('dialog', { name: 'Manage pages' });
+  const editorDock = editor.getByRole('navigation', { name: 'Page navigation' });
+
+  try {
+    await page.goto('/Nasta/');
+    await manage.click();
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole('status')).toHaveText('Loading');
+    await expect(editor).toHaveCSS('transition-property', 'none');
+    await expect(editorDock).toBeInViewport();
+    const dialog = await editor.elementHandle();
+    const dockPosition = await editorDock.boundingBox();
+    releaseEditor();
+    await expect(editor.getByRole('region', { name: 'Pages' })).toBeVisible();
+    expect(await editor.evaluate((element, original) => element === original, dialog)).toBe(true);
+    expect(await editorDock.boundingBox()).toEqual(dockPosition);
+
+    await editorDock.getByRole('button', { name: 'Manage pages' }).click();
+    await expect(editor).toBeHidden();
+    await manage.click();
+    const verticalOffset = await editor.locator('.editor-sheet').evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m42);
+    expect(verticalOffset).toBe(0);
+    await expect(editorDock).toBeInViewport();
+  } finally {
+    releaseEditor();
+  }
+});
+
 test('Browse stops handles departures sharing a line, direction and minute', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1392, height: 753 });
   const errors: string[] = [];

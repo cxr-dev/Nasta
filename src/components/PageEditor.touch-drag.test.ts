@@ -108,8 +108,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -127,8 +125,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -161,8 +157,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -187,8 +181,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -219,8 +211,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -264,8 +254,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -288,8 +276,6 @@ describe('PageEditor page drag', () => {
           props: {
             pages,
             activePageId: 'p0',
-            isOpen: true,
-            onClose: vi.fn(),
             onSwitchPage: vi.fn(),
           },
         });
@@ -314,8 +300,6 @@ describe('PageEditor page drag', () => {
           props: {
             pages,
             activePageId: 'p0',
-            isOpen: true,
-            onClose: vi.fn(),
             onSwitchPage: vi.fn(),
           },
         });
@@ -343,8 +327,6 @@ describe('PageEditor page drag', () => {
           props: {
             pages,
             activePageId: 'p0',
-            isOpen: true,
-            onClose: vi.fn(),
             onSwitchPage: vi.fn(),
           },
         });
@@ -371,8 +353,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages: makePages(3),
           activePageId: 'p0',
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage: vi.fn(),
         },
       });
@@ -399,8 +379,6 @@ describe('PageEditor page drag', () => {
         props: {
           pages,
           activePageId: pages[0]?.id ?? null,
-          isOpen: true,
-          onClose: vi.fn(),
           onSwitchPage,
         },
       });
@@ -667,13 +645,6 @@ describe('PageEditor page drag', () => {
       await tick();
       expect(createPage).toHaveBeenCalled();
       expect(setActivePage).toHaveBeenCalled();
-    });
-
-    it('title is static Manage pages, no page name interpolation', async () => {
-      const { getByText, container } = setup();
-      await showPages(getByText);
-      expect(getByText('Manage pages')).toBeTruthy();
-      expect(container.querySelector('.sheet-title')?.textContent).toBe('Manage pages');
     });
 
     it('delete action hidden in menu when only one page exists', async () => {
