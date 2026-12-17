@@ -56,6 +56,10 @@
     const dy = e.touches[0].clientY - pageSwipeStartY;
     if (!pageSwipeIntent && Math.abs(dy) > Math.abs(dx)) { cancelPageSwipe(); return; }
     if (!pageSwipeIntent && Math.abs(dx) < PAGE_SWIPE_THRESHOLD) return;
+    if (!pageSwipeIntent && allowRightNavigation && dx > 0 && revealedPageId !== pageId) {
+      cancelPageSwipe();
+      return;
+    }
     pageSwipeIntent = true;
     e.preventDefault();
     const clampedDx = Math.max(dx, -PAGE_COMMIT_THRESHOLD);
@@ -222,10 +226,12 @@
     pages,
     activePageId,
     onSwitchPage,
+    allowRightNavigation = false,
   }: {
     pages: Page[];
     activePageId: string;
     onSwitchPage: (pageId: string) => void;
+    allowRightNavigation?: boolean;
   } = $props();
 
   let renameId = $state<string | null>(null);

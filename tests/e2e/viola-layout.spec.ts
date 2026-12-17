@@ -164,11 +164,11 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   await page.goto('/Nasta/');
   const dock = page.getByRole('navigation', { name: 'Page navigation' });
   const manage = dock.getByRole('button', { name: 'Manage pages' });
-  const editor = page.getByRole('dialog', { name: 'Manage pages' });
+  const editor = page.getByRole('region', { name: 'Manage pages' });
 
   await manage.click();
   await expect(editor).toBeVisible();
-  const editorDock = editor.getByRole('navigation', { name: 'Page navigation' });
+  const editorDock = dock;
   await expect(editorDock).toBeInViewport();
   await expect(editorDock.getByRole('button', { name: 'Manage pages' })).toHaveAttribute('aria-current', 'page');
   await editorDock.getByRole('button', { name: 'Nearby', exact: true }).click();
@@ -186,7 +186,7 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   await expect(editor).toBeHidden();
 });
 
-test('Viola opens Manage pages without fading or swapping dialogs on mobile', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+test('Viola opens Manage pages without fading or swapping surfaces on mobile', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   let releaseEditor = () => {};
@@ -196,8 +196,8 @@ test('Viola opens Manage pages without fading or swapping dialogs on mobile', { 
     await route.continue();
   });
   const manage = page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Manage pages' });
-  const editor = page.getByRole('dialog', { name: 'Manage pages' });
-  const editorDock = editor.getByRole('navigation', { name: 'Page navigation' });
+  const editor = page.getByRole('region', { name: 'Manage pages' });
+  const editorDock = page.getByRole('navigation', { name: 'Page navigation' });
 
   try {
     await page.goto('/Nasta/');
@@ -216,8 +216,7 @@ test('Viola opens Manage pages without fading or swapping dialogs on mobile', { 
     await editorDock.getByRole('button', { name: 'Manage pages' }).click();
     await expect(editor).toBeHidden();
     await manage.click();
-    const verticalOffset = await editor.locator('.editor-sheet').evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m42);
-    expect(verticalOffset).toBe(0);
+    await expect(editor).toHaveCSS('transform', 'none');
     await expect(editorDock).toBeInViewport();
   } finally {
     releaseEditor();
@@ -235,13 +234,13 @@ test('Viola Manage pages shares the Nearby header and its transit tools', { tag:
   expect(nearbyPhoto).toContain('radhuset');
 
   await dock.getByRole('button', { name: 'Manage pages' }).click();
-  const editor = page.getByRole('dialog', { name: 'Manage pages' });
+  const editor = page.getByRole('region', { name: 'Manage pages' });
   const header = editor.locator('header');
   await expect(header.getByRole('heading', { name: 'Manage pages' })).toBeInViewport();
   await expect(header).toHaveCSS('background-image', nearbyPhoto);
   await expect(header.getByRole('button', { name: 'Tickets' })).toBeInViewport();
   await expect(header.getByRole('button', { name: 'Close editor' })).toBeFocused();
-  await expect(editor.getByRole('navigation', { name: 'Page navigation' })).toBeInViewport();
+  await expect(dock).toBeInViewport();
 
   await header.getByRole('button', { name: 'SL map' }).click();
   const map = page.getByRole('dialog', { name: 'Railway map' });

@@ -30,11 +30,14 @@ describe('portal action', () => {
     const node = document.createElement('section');
     host.appendChild(node);
 
+    const next = document.createElement('p');
+    host.appendChild(next);
     const action = portal(node, true);
     expect(node.parentNode).toBe(document.body);
 
     action?.update(false);
     expect(node.parentNode).toBe(host);
+    expect(node.nextSibling).toBe(next);
 
     action?.update(true);
     expect(node.parentNode).toBe(document.body);

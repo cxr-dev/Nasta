@@ -13,7 +13,7 @@ import { expect, test, type Page } from "@playwright/test";
 // 0x1a = field 3 wire 2, length 0). Parses cleanly, zero features, no errors.
 const EMPTY_MVT = Buffer.from("1a00", "hex");
 
-async function openApp(page: Page) {
+async function openApp(page: Page, design?: "viola") {
   await page.emulateMedia({ reducedMotion: "reduce" });
 
   await page.route("**/*.integration.sl.se/**", async (route) => {
@@ -86,10 +86,10 @@ async function openApp(page: Page) {
     }),
   );
 
-  await page.addInitScript(() => {
+  await page.addInitScript((design) => {
     localStorage.setItem(
       "nasta_settings",
-      JSON.stringify({ theme: "light", language: "en" }),
+      JSON.stringify({ theme: "light", language: "en", design }),
     );
     localStorage.setItem(
       "nasta_routes",
@@ -120,7 +120,7 @@ async function openApp(page: Page) {
         },
       ]),
     );
-  });
+  }, design);
 
   await page.goto("/Nasta/", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".page-slot:not(.page-slot-preview) h1.page-title")).toBeVisible({ timeout: 15_000 });
@@ -267,6 +267,39 @@ test("uses the same compact attribution control on Nearby", async ({ page, conte
 
   await button.click();
   await expect(attribution.locator(".maplibregl-ctrl-attrib-inner")).toBeVisible();
+});
+
+test("Nearby fullscreen covers the viewport and keeps the existing map", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["geolocation"], { origin: new URL(baseURL!).origin });
+  await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
+  await openApp(page, "viola");
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Nearby", exact: true }).click();
+  await page.getByRole("button", { name: "Enable location" }).click();
+
+  const panel = page.locator(".nearby-panel");
+  const embeddedCanvas = panel.locator("canvas.maplibregl-canvas");
+  await expect(embeddedCanvas).toBeVisible();
+  const originalCanvas = await embeddedCanvas.elementHandle();
+  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
+
+  const fullscreen = page.getByRole("dialog", { name: "Map of nearby stops" });
+  const canvas = fullscreen.locator("canvas.maplibregl-canvas");
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => canvas.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const dialog = el.closest('[role="dialog"]');
+    return [x, y, width, height].map(Math.round).concat(
+      Number(dialog?.contains(document.elementFromPoint(innerWidth / 2, innerHeight - 42))),
+    );
+  })).toEqual([0, 0, 390, 844, 1]);
+  expect(await canvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+
+  await page.goBack();
+  await expect(fullscreen).toHaveCount(0);
+  await expect(embeddedCanvas).toBeVisible();
+  expect(await embeddedCanvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+  await expect(panel.locator(".fullscreen-map-surface + .nearby-content")).toBeVisible();
 });
 
 test("keeps route stops and map in one vertical reading flow at desktop width", async ({ page }) => {
