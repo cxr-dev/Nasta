@@ -91,6 +91,6 @@ test.describe('theme preferences', () => {
     await page.locator('.primary-dock').getByRole('button', { name: 'Departures' }).click();
     await expect(page.locator('.page-slot:not([aria-hidden="true"]) h1')).toContainText('Stockholm');
     await page.locator('.primary-dock').getByRole('button', { name: 'Manage pages' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
   });
 });
