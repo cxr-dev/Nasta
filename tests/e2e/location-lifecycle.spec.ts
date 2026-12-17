@@ -164,9 +164,9 @@ test.describe('Viola location and touch controls', () => {
       await page.locator('.page-slot .card-main').tap();
       await expect(page.locator('.page-slot .card-main')).toHaveAttribute('aria-expanded', 'true');
       await dock.getByRole('button', { name: 'Manage pages', exact: true }).tap();
-      await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Close editor', exact: true }).tap();
-      await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => sessionStorage.getItem('location-calls'))).toBe(String(visit + 1));
     }
   });
@@ -204,7 +204,7 @@ test.describe('Viola location and touch controls', () => {
         await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toHaveAttribute('aria-current', 'page');
       }
       await dock.getByRole('button', { name: 'Manage pages', exact: true }).tap();
-      await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
       expect(await page.evaluate(() => sessionStorage.getItem('permission-checks'))).toBe('1');
       expect(await page.evaluate(() => Number(sessionStorage.getItem('location-calls')))).toBe(access === 'granted' ? 1 : 0);
     });
@@ -262,10 +262,11 @@ test('keeps user and stop markers locked to one geographic frame', async ({ page
   }
 
   await surface.getByRole('button', { name: /expand map fullscreen/i }).click();
-  const dialog = surface.getByRole('dialog', { name: /map/i });
+  const dialog = page.getByRole('dialog', { name: /map/i });
   await expect(dialog).toBeVisible();
-  await waitForMarkersToSettle(markerRoots);
-  const fullscreen = await readMarkerGeometry(markerRoots);
+  const fullscreenMarkers = dialog.locator('.nearby-stop-marker, .nearby-user-marker');
+  await waitForMarkersToSettle(fullscreenMarkers);
+  const fullscreen = await readMarkerGeometry(fullscreenMarkers);
   expect(fullscreen.map(({ label, instance }) => ({ label, instance })))
     .toEqual(embedded.map(({ label, instance }) => ({ label, instance })));
   expectCoherentScale(embedded, fullscreen, 1);
@@ -282,8 +283,8 @@ test('keeps user and stop markers locked to one geographic frame', async ({ page
     { steps: 8 },
   );
   await page.mouse.up();
-  await waitForMarkersToSettle(markerRoots);
-  const panned = await readMarkerGeometry(markerRoots);
+  await waitForMarkersToSettle(fullscreenMarkers);
+  const panned = await readMarkerGeometry(fullscreenMarkers);
   const panDelta = { x: panned[0].x - fullscreen[0].x, y: panned[0].y - fullscreen[0].y };
   expect(Math.hypot(panDelta.x, panDelta.y)).toBeGreaterThan(20);
   for (let index = 1; index < panned.length; index += 1) {
@@ -299,8 +300,8 @@ test('keeps user and stop markers locked to one geographic frame', async ({ page
       fullscreenBounds!.y + fullscreenBounds!.height / 2,
     );
     await page.mouse.wheel(0, -500);
-    await waitForMarkersToSettle(markerRoots);
-    finalFullscreen = await readMarkerGeometry(markerRoots);
+    await waitForMarkersToSettle(fullscreenMarkers);
+    finalFullscreen = await readMarkerGeometry(fullscreenMarkers);
     expect(expectCoherentScale(panned, finalFullscreen)).toBeGreaterThan(1.1);
   }
 
@@ -530,7 +531,7 @@ test('opens the Nearby map fullscreen with a history-backed close action', async
   const historyBefore = await page.evaluate(() => history.length);
   await expand.click();
 
-  const dialog = nearby.getByRole('dialog', { name: /map/i });
+  const dialog = page.getByRole('dialog', { name: /map/i });
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveCSS('touch-action', 'none');
   expect(await page.evaluate(() => history.length)).toBe(historyBefore + 1);
@@ -559,7 +560,7 @@ test('keeps the Nearby expand control at the preview edge with a standalone safe
   expect(embeddedExpand!.y - embeddedMap!.y).toBeCloseTo(12, 0);
 
   await expand.click();
-  const close = nearby.getByRole('button', { name: /minimize map/i });
+  const close = page.getByRole('dialog', { name: /map/i }).getByRole('button', { name: /minimize map/i });
   await expect(close).toBeVisible();
   expect((await close.boundingBox())!.y).toBeCloseTo(59, 0);
 });
