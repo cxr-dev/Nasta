@@ -113,7 +113,38 @@ test.describe('native motion regressions', () => {
     await page.locator('.page-slot .card-main').tap();
     await expect(page.locator('.page-slot .card-main')).toHaveAttribute('aria-expanded', 'true');
     await page.locator('.primary-dock').getByRole('button', { name: 'Manage pages', exact: true }).tap();
-    await expect(page.getByRole('dialog', { name: 'Manage pages', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
+  });
+
+  test('swipes between Nearby and Edit Pages without replacing the Viola dock', async ({ page }) => {
+    await openMotionApp(page, [pages[0]], false, 'viola');
+    const dock = page.getByRole('navigation', { name: 'Page navigation' });
+    const nearby = dock.getByRole('button', { name: 'Nearby', exact: true });
+    const manage = dock.getByRole('button', { name: 'Manage pages', exact: true });
+    const editor = page.getByRole('region', { name: 'Manage pages', exact: true });
+    const originalDock = await dock.elementHandle();
+    const bounds = await dock.boundingBox();
+    async function swipe(selector: string, from: number, to: number) {
+      await emitTouch(page, selector, 'touchstart', from, 90);
+      await emitTouch(page, selector, 'touchmove', (from + to) / 2, 90);
+      await emitTouch(page, selector, 'touchmove', to, 90);
+      await emitTouch(page, selector, 'touchend', to, 90);
+    }
+    await nearby.tap();
+    await expect(page.locator('.nearby-panel header h1')).toBeVisible();
+
+    await swipe('.nearby-panel header h1', 300, 85);
+    await expect(editor).toBeVisible();
+    await expect(manage).toHaveAttribute('aria-current', 'page');
+    expect(await dock.evaluate((node, original) => node === original, originalDock)).toBe(true);
+    expect(await dock.boundingBox()).toEqual(bounds);
+
+    await expect(editor.getByRole('button', { name: 'Morning', exact: true })).toBeVisible();
+    await swipe('.viola-editor .page-name-btn', 80, 295);
+    await expect(editor).toBeHidden();
+    await expect(nearby).toHaveAttribute('aria-current', 'page');
+    expect(await dock.evaluate((node, original) => node === original, originalDock)).toBe(true);
+    expect(await dock.boundingBox()).toEqual(bounds);
   });
 
   test('Viola departure cards acknowledge collapse immediately and accept another tap', async ({ page }) => {

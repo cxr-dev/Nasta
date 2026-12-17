@@ -43,7 +43,10 @@
   import { plusIcon, settingsGear } from './icons/departureIcons';
   import {
     pageSwipeIntent,
+    recentVelocity,
+    shouldCompletePageSwipe,
     type PageSwipeIntent,
+    type PageSwipeSample,
   } from './lib/pageSwipe';
   import {
     buildDeckDestinations,
@@ -144,6 +147,8 @@
   let deckController: ReturnType<typeof createNavigationDeck> | null = null;
   let touchIdentifier: number | null = null;
   let touchIntent: PageSwipeIntent = 'pending';
+  let editorSwipe = false;
+  let editorSwipeSamples: PageSwipeSample[] = [];
   let suppressNextClick = false;
   let suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
   const deckSlotElements = new Map<string, HTMLElement>();
@@ -153,6 +158,7 @@
   let activePageId = $derived(getActivePageId());
   let hasNoRoutes = $derived(!pages || pages.length === 0);
   let settings = $derived(getSettings());
+  let violaEditorOpen = $derived(settings.design === 'viola' && editing);
   let departures = $state<Map<string, Departure[]>>(new Map());
   let deviationHealthBySegment = $state<Map<string, SegmentHealth>>(new Map());
   let deviationStationAlerts = $state<StationAlert[]>([]);
@@ -174,6 +180,9 @@
   let nearbySurfaceAttempt = $state(0);
   let nearbyVisited = $state(false);
   let showNearby = $derived(utilityView !== 'pages');
+  let dockShowsNearby = $derived(isTransitioning && !editing
+    ? Math.round(deckPresentation) >= pages.length
+    : showNearby);
   let deckDestinations = $derived(buildDeckDestinations(
     pages.map((candidate) => candidate.id),
     retainedBoardStop?.id ?? null,
@@ -885,14 +894,17 @@ function toggleEdit() {
   if (editing) {
     departureStore.stopAutoRefresh();
     deviationStore.stopAutoRefresh();
-  } else {
+    if (settings.design === 'viola') {
+      void tick().then(() => document.querySelector<HTMLElement>('.viola-editor:not([hidden]) [data-surface-control]')?.focus({ preventScroll: true }));
+    }
+  } else if (utilityView === 'pages') {
     loadDepartures();
   }
 }
 
 function navigateFromDock(position: number) {
-  if (editing) toggleEdit();
   navigateDeckTo(position, 'auto', false);
+  if (editing) toggleEdit();
 }
 
 function openEditorMap() {
@@ -935,14 +947,17 @@ function closeSettingsPanel() {
   }
 
   function handleTouchStart(event: TouchEvent) {
-    if (editing || isRefreshing) return;
+    if ((editing && !violaEditorOpen) || isRefreshing || editorMapOpen || showSettings || quickAddPresenting || activeFeatureContext) return;
     if (event.touches.length !== 1) {
       cancelTouchGesture();
       return;
     }
     const touch = event.touches[0];
     clearClickSuppression();
-    if (pageSwipeIsExcludedTarget(event.target)) {
+    const target = event.target instanceof Element ? event.target : null;
+    const editorPageName = violaEditorOpen && target?.closest('.page-name-btn');
+    const editorControl = violaEditorOpen && target?.closest('.page-drag-handle, .sheet-overlay, .page-swipe-container:has(.page-delete-action[aria-hidden="false"])');
+    if ((pageSwipeIsExcludedTarget(target) && !editorPageName) || editorControl) {
       resetTouch();
       return;
     }
@@ -951,8 +966,10 @@ function closeSettingsPanel() {
     swipeStartY = touch.clientY;
     deckWidth = measureDeckWidth();
     touchIntent = 'pending';
+    editorSwipe = false;
+    editorSwipeSamples = [{ x: touch.clientX, time: performance.now() }];
     // Catch an in-flight swipe without turning a resting tap into navigation.
-    if (deckController?.read().moving) deckController.beginDrag(touch.clientX);
+    if (!violaEditorOpen && deckController?.read().moving) deckController.beginDrag(touch.clientX);
     pullTriggered = false;
   }
 
@@ -966,7 +983,7 @@ function closeSettingsPanel() {
   }
 
   function handleTouchMove(event: TouchEvent) {
-    if (editing || isRefreshing) return;
+    if ((editing && !violaEditorOpen) || isRefreshing || editorMapOpen || showSettings || quickAddPresenting || activeFeatureContext) return;
     if (event.touches.length !== 1) {
       cancelTouchGesture();
       return;
@@ -978,8 +995,18 @@ function closeSettingsPanel() {
     if (touchIntent === 'pending') {
       touchIntent = pageSwipeIntent(dx, dy);
       if (touchIntent === 'horizontal') {
-        pageSwipeDragging = true;
-        deckController?.beginDrag(swipeStartX);
+        if (violaEditorOpen && dx < 0) {
+          // A left swipe on an editor row belongs to its swipe-to-delete gesture.
+          resetTouch();
+          return;
+        }
+        editorSwipe = violaEditorOpen || (settings.design === 'viola' && pages.length > 0 && utilityView === 'nearby' && dx < 0);
+        if (editorSwipe) {
+          if (deckController?.read().moving) deckController.resumeInterrupted();
+        } else {
+          pageSwipeDragging = true;
+          deckController?.beginDrag(swipeStartX);
+        }
         armClickSuppression();
       } else if (touchIntent === 'vertical') {
         if (deckController?.read().moving) deckController.resumeInterrupted();
@@ -988,11 +1015,16 @@ function closeSettingsPanel() {
 
     if (touchIntent === 'horizontal') {
       event.preventDefault();
-      deckController?.drag(touch.clientX, performance.now());
+      if (editorSwipe) {
+        editorSwipeSamples.push({ x: touch.clientX, time: performance.now() });
+        if (editorSwipeSamples.length > 8) editorSwipeSamples.shift();
+      } else {
+        deckController?.drag(touch.clientX, performance.now());
+      }
       return;
     }
 
-    if (touchIntent !== 'vertical') return;
+    if (touchIntent !== 'vertical' || violaEditorOpen) return;
     clearClickSuppression();
     const atTop = !scrollContainer || scrollContainer.scrollTop === 0;
     if (atTop && dy > 0 && dy > Math.abs(dx) * 1.2) {
@@ -1013,6 +1045,8 @@ function closeSettingsPanel() {
     touchIntent = 'pending';
     swipeStartX = 0;
     swipeStartY = 0;
+    editorSwipe = false;
+    editorSwipeSamples = [];
   }
 
   function cancelTouchGesture() {
@@ -1030,7 +1064,18 @@ function closeSettingsPanel() {
     const touch = trackedTouch(event.changedTouches);
     if (!touch) return;
     const dx = touch.clientX - swipeStartX;
-    const dy = touch.clientY - swipeStartY;
+    if (touchIntent === 'horizontal' && editorSwipe) {
+      const wasEditing = violaEditorOpen;
+      const correctDirection = wasEditing ? dx > 0 : dx < 0;
+      const velocity = recentVelocity([...editorSwipeSamples, { x: touch.clientX, time: performance.now() }]);
+      resetTouch();
+      // The editor is a static view: commit the same directional gesture without animating it.
+      if (correctDirection && shouldCompletePageSwipe(dx, velocity, deckWidth)) {
+        if (wasEditing) navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }));
+        else toggleEdit();
+      }
+      return;
+    }
     if (touchIntent === 'horizontal') {
       deckController?.release(performance.now());
       pageSwipeDragging = false;
@@ -1237,15 +1282,15 @@ function closeSettingsPanel() {
   });
 </script>
 
-{#snippet primaryDock(inEditor: boolean)}
-  <nav class="primary-dock" class:editor-dock={inEditor} aria-label={t.pageNavigation ?? 'Navigation'}>
-    <button type="button" class:active={!inEditor && utilityView === 'pages'} aria-label={t.departuresSection} aria-current={!inEditor && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
+{#snippet primaryDock()}
+  <nav class="primary-dock" hidden={editorMapOpen || showSettings || quickAddPresenting || Boolean(activeFeatureContext)} aria-label={t.pageNavigation ?? 'Navigation'}>
+    <button type="button" class:active={!violaEditorOpen && !dockShowsNearby} aria-label={t.departuresSection} aria-current={!violaEditorOpen && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
-    <button type="button" class:active={!inEditor && utilityView !== 'pages'} aria-label={t.nearby} aria-current={!inEditor && utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
+    <button type="button" class:active={!violaEditorOpen && dockShowsNearby} aria-label={t.nearby} aria-current={!violaEditorOpen && utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
     </button>
-    <button type="button" class:active={inEditor} aria-current={inEditor ? 'page' : undefined} onclick={toggleEdit} aria-label={t.managePages}>
+    <button type="button" class:active={violaEditorOpen} aria-current={violaEditorOpen ? 'page' : undefined} onclick={toggleEdit} aria-label={t.managePages}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
     </button>
   </nav>
@@ -1326,8 +1371,8 @@ function closeSettingsPanel() {
               class="page-transition-inner page-slot"
               class:page-slot-preview={!slot.active}
               class:deck-moving={pageSwipeDragging || pageSwipeSettling}
-              aria-hidden={!slot.active ? 'true' : undefined}
-              inert={!slot.active}
+              aria-hidden={!slot.active || violaEditorOpen ? 'true' : undefined}
+              inert={!slot.active || violaEditorOpen}
               use:deckSlot={slot.page.id}
             >
             <SegmentDepartures
@@ -1362,8 +1407,8 @@ function closeSettingsPanel() {
         class:deck-moving={pageSwipeDragging || pageSwipeSettling}
         bind:this={nearbyViewportEl}
         use:nearbySlot
-        aria-hidden={showNearby ? undefined : 'true'}
-        inert={!showNearby}
+        aria-hidden={showNearby && !violaEditorOpen ? undefined : 'true'}
+        inert={!showNearby || violaEditorOpen}
       >
           {#key nearbySurfaceAttempt}
             {#await loadNearbySurface()}
@@ -1384,7 +1429,7 @@ function closeSettingsPanel() {
                 boardStop={retainedBoardStop}
                 view={utilityView === 'board' ? 'board' : 'nearby'}
                 session={nearbySession}
-                preview={!showNearby}
+                preview={!showNearby || violaEditorOpen}
                 prepareMap={pageSwipeSettling}
               />
             {:catch}
@@ -1426,44 +1471,47 @@ function closeSettingsPanel() {
 
     {/if}
 
-    {#snippet editorHeader(titleId: string)}
-      <StationTopbar
-        title={t.managePages ?? t.editingPage}
-        {titleId}
-        backLabel={t.closeEditor}
-        onBack={toggleEdit}
-        onNetworkMap={openEditorMap}
-        onOpenSettings={openSettingsFromEditor}
-        viola
-      />
+    {#snippet editorContent()}
+      <div class="editor-body">
+        <DeferredSurface contained load={() => import('./components/PageEditor.svelte')} onClose={toggleEdit}>
+          {#snippet children(PageEditor)}
+            <PageEditor
+              pages={pages}
+              activePageId={activePageId ?? ''}
+              onSwitchPage={handlePageSwitch}
+              allowRightNavigation={settings.design === 'viola'}
+            />
+          {/snippet}
+        </DeferredSurface>
+      </div>
     {/snippet}
 
     {#if editorRequested && !hasNoRoutes && page}
-      <Sheet
-        isOpen={editing}
-        onClose={toggleEdit}
-        title={t.managePages ?? t.editingPage}
-        closeAriaLabel={t.closeEditor}
-        overlayClass="editor-overlay"
-        sheetClass="editor-sheet"
-        instantOnMobile={settings.design === 'viola'}
-        header={settings.design === 'viola' ? editorHeader : undefined}
-      >
-        <div class="editor-body">
-          <DeferredSurface contained load={() => import('./components/PageEditor.svelte')} onClose={toggleEdit}>
-            {#snippet children(PageEditor)}
-              <PageEditor
-                pages={pages}
-                activePageId={activePageId ?? ''}
-                onSwitchPage={handlePageSwitch}
-              />
-            {/snippet}
-          </DeferredSurface>
-        </div>
-        {#if editing && settings.design === 'viola'}
-          {@render primaryDock(true)}
-        {/if}
-      </Sheet>
+      {#if settings.design === 'viola'}
+        <section class="viola-editor editor-sheet" aria-labelledby="viola-editor-title" hidden={!editing}>
+          <StationTopbar
+            title={t.managePages ?? t.editingPage}
+            titleId="viola-editor-title"
+            backLabel={t.closeEditor}
+            onBack={toggleEdit}
+            onNetworkMap={openEditorMap}
+            onOpenSettings={openSettingsFromEditor}
+            viola
+          />
+          {@render editorContent()}
+        </section>
+      {:else}
+        <Sheet
+          isOpen={editing}
+          onClose={toggleEdit}
+          title={t.managePages ?? t.editingPage}
+          closeAriaLabel={t.closeEditor}
+          overlayClass="editor-overlay"
+          sheetClass="editor-sheet"
+        >
+          {@render editorContent()}
+        </Sheet>
+      {/if}
     {/if}
 
     {#if editorRequested}
@@ -1547,8 +1595,8 @@ function closeSettingsPanel() {
       </Sheet>
     {/if}
 
-    {#if settings.design === 'viola' && pages.length > 0 && !editing && !showSettings && !quickAddPresenting && !activeFeatureContext}
-      {@render primaryDock(false)}
+    {#if settings.design === 'viola' && pages.length > 0}
+      {@render primaryDock()}
     {/if}
   </main>
 </ErrorBoundary>
@@ -1602,12 +1650,19 @@ function closeSettingsPanel() {
     margin: 16px;
   }
 
-  .primary-dock.editor-dock {
-    position: static;
-    flex-shrink: 0;
-    margin: 0 auto 16px;
-    transform: none;
+  .viola-editor {
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--z-overlay) + 1);
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(var(--dock-offset) + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    transition: none !important;
   }
+
+  .primary-dock[hidden],
+  .viola-editor[hidden] { display: none; }
 
   .primary-dock button {
     display: flex;
@@ -1626,10 +1681,10 @@ function closeSettingsPanel() {
     font-size: 11px;
     cursor: pointer;
     touch-action: manipulation;
-    transition: transform 100ms ease-out;
+    transition: none !important;
   }
   .primary-dock button.active { background: var(--accent); color: var(--text-on-accent); }
-  .primary-dock button:active { transform: scale(.97); }
+  .primary-dock button:active { opacity: 1; }
   .primary-dock svg { width: 19px; height: 19px; flex: 0 0 auto; }
   @media (hover: hover) { .primary-dock button:not(.active):hover { background: var(--surface-hover); } }
   @media (prefers-reduced-motion: reduce) { .primary-dock button { transition: none !important; } }

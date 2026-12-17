@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import { createHistoryView } from '../lib/historyView';
   import { focusBoundary } from '../lib/focusBoundary';
+  import { portal } from '../lib/portal';
 
   type SurfaceState = {
     fullscreen: boolean;
@@ -12,7 +13,7 @@
     close: () => void;
   };
 
-  let { id, label, active = $bindable(false), onClosed, content }: { id: string; label: string; active?: boolean; onClosed?: () => void; content: Snippet<[SurfaceState]> } = $props();
+  let { id, label, active = $bindable(false), portalFullscreen = false, onClosed, content }: { id: string; label: string; active?: boolean; portalFullscreen?: boolean; onClosed?: () => void; content: Snippet<[SurfaceState]> } = $props();
 
   let fullscreen = $state(false);
   let visible = $state(false);
@@ -92,6 +93,7 @@
 <div
   class="fullscreen-map-surface"
   class:fullscreen
+  class:portaled={fullscreen && portalFullscreen}
   class:visible
   class:closing
   role={fullscreen ? 'dialog' : undefined}
@@ -102,6 +104,7 @@
   ontouchstart={stopTouchPropagation}
   ontouchmove={stopTouchPropagation}
   ontouchend={stopTouchPropagation}
+  use:portal={fullscreen && portalFullscreen}
   use:focusBoundary={{ active: fullscreen, initialFocus: '[data-surface-control]' }}
 >
   {@render content({ fullscreen, visible, closing, open: requestOpen, close })}
@@ -110,6 +113,7 @@
 <style>
   .fullscreen-map-surface { position: relative; transition: opacity 150ms ease-out, transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
   .fullscreen-map-surface.fullscreen { position: fixed; inset: 0; z-index: var(--z-overlay); background: #000; opacity: 0; transform: scale(0.96); touch-action: none; }
+  .fullscreen-map-surface.fullscreen.portaled { z-index: var(--z-dialog); }
   .fullscreen-map-surface.fullscreen.visible { opacity: 1; transform: scale(1); }
   .fullscreen-map-surface.closing { opacity: 0; transform: scale(0.96); }
   @media (prefers-reduced-motion: reduce) {

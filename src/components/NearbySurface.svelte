@@ -526,6 +526,7 @@
     {#if hasLocation && locationEnabled}
       <FullscreenMapSurface
         id="nearby-map"
+        portalFullscreen
         label={t.nearbyMap ?? 'Karta över hållplatser i närheten'}
         bind:active={nearbyMapFullscreen}
       >
@@ -614,7 +615,7 @@
   .utility-panel { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
   .board-panel { transform: translate3d(100%, 0, 0); }
   .map-wrap { position: relative; height: clamp(176px, 23dvh, 240px); flex: 0 0 auto; overflow: hidden; background: var(--surface-emphasis); --map-control-safe-top: env(safe-area-inset-top, 0px); }
-  .map-wrap.nearby-map-fullscreen { position: fixed; z-index: 40; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; border-radius: 0; touch-action: none; }
+  .map-wrap.nearby-map-fullscreen { position: absolute; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; touch-action: none; }
   .nearby-map-expand, .nearby-map-close { position: absolute; z-index: 3; right: 12px; }
   .nearby-map-expand { top: 12px; }
   .nearby-map-close { top: calc(12px + var(--map-control-safe-top)); }

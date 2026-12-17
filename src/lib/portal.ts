@@ -21,16 +21,18 @@ export function portal(node: HTMLElement, enabled = true) {
 
   body ??= document.body ?? null;
   let originalParent: Node | null = null;
+  let originalNextSibling: Node | null = null;
 
   function apply() {
     if (!body) return;
     if (enabled && node.isConnected) {
       if (node.parentNode !== body) {
         originalParent = node.parentNode;
+        originalNextSibling = node.nextSibling;
         body.appendChild(node);
       }
     } else if (!enabled && originalParent && node.parentNode === body) {
-      originalParent.appendChild(node);
+      originalParent.insertBefore(node, originalNextSibling?.parentNode === originalParent ? originalNextSibling : null);
     }
   }
 
