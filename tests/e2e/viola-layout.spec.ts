@@ -159,6 +159,33 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
   expect(errors).toEqual([]);
 });
 
+test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/Nasta/');
+  const dock = page.getByRole('navigation', { name: 'Page navigation' });
+  const manage = dock.getByRole('button', { name: 'Manage pages' });
+  const editor = page.getByRole('dialog', { name: 'Manage pages' });
+
+  await manage.click();
+  await expect(editor).toBeVisible();
+  const editorDock = editor.getByRole('navigation', { name: 'Page navigation' });
+  await expect(editorDock).toBeInViewport();
+  await expect(editorDock.getByRole('button', { name: 'Manage pages' })).toHaveAttribute('aria-current', 'page');
+  await editorDock.getByRole('button', { name: 'Nearby', exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+
+  await manage.click();
+  await expect(editor).toBeVisible();
+  await editorDock.getByRole('button', { name: 'Departures', exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Saved departures', exact: true })).toBeInViewport();
+
+  await manage.click();
+  await editorDock.getByRole('button', { name: 'Manage pages' }).click();
+  await expect(editor).toBeHidden();
+});
+
 test('Browse stops handles departures sharing a line, direction and minute', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1392, height: 753 });
   const errors: string[] = [];
