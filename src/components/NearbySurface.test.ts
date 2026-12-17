@@ -284,7 +284,8 @@ describe("NearbySurface", () => {
     const expand = getByRole("button", { name: /expand map/i });
     await fireEvent.click(expand);
     const dialog = getByRole("dialog", { name: /map/i });
-    expect(document.documentElement.style.touchAction).toBe("none");
+    expect(dialog.hasAttribute("open")).toBe(true);
+    expect(document.documentElement.style.touchAction).toBe("");
     expect(getByRole("button", { name: /minimize map/i })).toBeTruthy();
     await fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() =>

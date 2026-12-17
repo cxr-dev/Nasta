@@ -387,6 +387,14 @@ const sv = {
   nearbyRefreshing: "Uppdaterar avgångar...",
   nearbyShowingStale: "Visar senast hämtade avgångar",
   nearbyNextService: "Nästa trafik",
+  mapDeparturePanel: "Avgångspanel",
+  mapExpandDepartures: "Expandera avgångspanelen",
+  mapCollapseDepartures: "Förminska avgångspanelen",
+  mapClearStop: "Välj en annan hållplats",
+  mapFilterLines: "Filtrera på linje",
+  mapAllLines: "Alla linjer",
+  mapLine: "Linje",
+  mapRecenter: "Centrera på min position",
 
   // Attribution
   attribution: "Trafikdata via",
@@ -945,6 +953,14 @@ const en: typeof sv = {
   nearbyRefreshing: "Updating departures...",
   nearbyShowingStale: "Showing last fetched departures",
   nearbyNextService: "Next service",
+  mapDeparturePanel: "Departure panel",
+  mapExpandDepartures: "Expand departure panel",
+  mapCollapseDepartures: "Collapse departure panel",
+  mapClearStop: "Choose another stop",
+  mapFilterLines: "Filter by line",
+  mapAllLines: "All lines",
+  mapLine: "Line",
+  mapRecenter: "Center on my location",
 
   // Attribution
   attribution: "Transit data via",
