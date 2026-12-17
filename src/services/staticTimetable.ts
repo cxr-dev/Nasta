@@ -214,24 +214,72 @@ export function getStopKey(stopName: string): StopKey | null {
   return null;
 }
 
-function isWeekend(date: Date): boolean {
-  const day = date.getDay();
-  return day === 0 || day === 6;
+const stockholmClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Stockholm',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  hourCycle: 'h23',
+});
+const dayMs = 86_400_000;
+
+function stockholmServiceTime(now: Date) {
+  const parts = stockholmClock.formatToParts(now);
+  const number = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find(part => part.type === type)?.value);
+  return {
+    // Encode the Stockholm civil date as UTC midnight so adding a day is DST-independent.
+    day: Date.UTC(number('year'), number('month') - 1, number('day')),
+    minutes: number('hour') * 60 + number('minute'),
+  };
+}
+
+function easterSunday(year: number): number {
+  // Gregorian Easter, J.-M. Oudin's algorithm: https://aa.usno.navy.mil/faq/easter
+  const div = (value: number, divisor: number) => Math.trunc(value / divisor);
+  const century = div(year, 100);
+  const goldenYear = year % 19;
+  const lunarCorrection = div(century - 17, 25);
+  let epact = (century - div(century, 4) - div(century - lunarCorrection, 3) + 19 * goldenYear + 15) % 30;
+  epact -= div(epact, 28) * (1 - div(epact, 28) * div(29, epact + 1) * div(21 - goldenYear, 11));
+  const weekday = (year + div(year, 4) + epact + 2 - century + div(century, 4)) % 7;
+  const offset = epact - weekday;
+  const month = 3 + div(offset + 40, 44);
+  return Date.UTC(year, month - 1, offset + 28 - 31 * div(month, 4));
+}
+
+const fixedHolidays = new Set(['1/1', '1/6', '5/1', '6/6', '12/25', '12/26']);
+const easterHolidayOffsets = new Set([-2, 1, 39]); // Good Friday, Easter Monday, Ascension Day.
+
+function usesWeekendService(serviceDay: number): boolean {
+  const date = new Date(serviceDay);
+  const weekday = date.getUTCDay();
+  if (weekday === 0 || weekday === 6) return true;
+
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
+  if (fixedHolidays.has(`${month}/${day}`)) return true;
+
+  // Ressel also runs weekend service on Christmas Eve, New Year's Eve and Midsummer Eve.
+  if (month === 12 && (day === 24 || day === 31)) return true;
+  if (weekday === 5 && month === 6 && day >= 19 && day <= 25) return true;
+
+  return easterHolidayOffsets.has((serviceDay - easterSunday(date.getUTCFullYear())) / dayMs);
+}
+
+function scheduleForDay(table: Timetable, serviceDay: number): TimetableEntry[] {
+  return usesWeekendService(serviceDay) ? table.weekends : table.weekdays;
 }
 
 export function getNextDepartures(stopName: string, count: number = 2): Departure[] {
   const key = getStopKey(stopName);
   if (!key) return [];
   
-  const table = timetables[key];
-  const isWeek = isWeekend(new Date());
-  const schedule = isWeek ? table.weekends : table.weekdays;
-  
-  const now = new Date();
-  const currentHours = now.getHours();
-  const currentMinutes = now.getMinutes();
-  const currentTimeMins = currentHours * 60 + currentMinutes;
-  
+  const { day, minutes: currentTimeMins } = stockholmServiceTime(new Date());
+  const schedule = scheduleForDay(timetables[key], day);
+
   const departures: Departure[] = [];
   
   for (const entry of schedule) {
@@ -265,12 +313,8 @@ export function getFirstTomorrowDeparture(
   const key = getStopKey(stopName);
   if (!key) return null;
 
-  const table = timetables[key];
-  const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowIsWeekend = isWeekend(tomorrow);
-  const schedule = tomorrowIsWeekend ? table.weekends : table.weekdays;
+  const { day } = stockholmServiceTime(new Date());
+  const schedule = scheduleForDay(timetables[key], day + dayMs);
 
   const first = schedule.find(e => e.line === line && e.directionCode === directionCode);
   return first ? { time: first.time } : null;
