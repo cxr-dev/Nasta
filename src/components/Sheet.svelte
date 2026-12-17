@@ -24,6 +24,7 @@
     restoreFocusOnClose?: boolean;
     onExitComplete?: () => void;
     showHeader?: boolean;
+    instantOnMobile?: boolean;
     children: Snippet;
   }
 
@@ -42,6 +43,7 @@
     restoreFocusOnClose = true,
     onExitComplete,
     showHeader = true,
+    instantOnMobile = false,
     children,
   }: Props = $props();
 
@@ -77,9 +79,9 @@
     },
   });
 
-  function settleOpen(): void {
+  function settleOpen(instant = false): void {
     closing = false;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       runner.jump(0);
       return;
     }
@@ -180,7 +182,7 @@
 
   $effect(() => {
     if (mode === 'popover') return;
-    if (isOpen) settleOpen();
+    if (isOpen) settleOpen(instantOnMobile && window.matchMedia('(width < 768px)').matches);
     else if (!dragging) settleClosed();
   });
 
@@ -197,6 +199,7 @@
   use:portal={portalEnabled}
   class="sheet-overlay {overlayClass}"
   class:open={isOpen}
+  class:instant-on-mobile={instantOnMobile}
   aria-hidden={!isOpen}
   inert={!isOpen}
   aria-modal="true"
@@ -319,6 +322,12 @@
     }
 
     .sheet { transition: none !important; }
+  }
+
+  @media (width < 768px) {
+    .sheet-overlay.instant-on-mobile {
+      transition: none !important;
+    }
   }
 
   @media (min-width: 768px) {

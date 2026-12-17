@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
   import type { Page } from '../types/page';
   import { renamePage, reorderPages } from '../stores/pageStore.svelte';
   import { setActivePage, createPage, deletePage } from '../stores/pageStore.svelte';
@@ -222,17 +221,11 @@
   let {
     pages,
     activePageId,
-    isOpen,
-    onClose,
     onSwitchPage,
-    dock,
   }: {
     pages: Page[];
     activePageId: string;
-    isOpen: boolean;
-    onClose: () => void;
     onSwitchPage: (pageId: string) => void;
-    dock?: Snippet;
   } = $props();
 
   let renameId = $state<string | null>(null);
@@ -344,14 +337,6 @@
 
 </script>
 
-<Sheet
-  isOpen={isOpen}
-  onClose={onClose}
-  title={t.managePages ?? t.editingPage}
-  closeAriaLabel={t.closeEditor}
-  overlayClass="editor-overlay"
-  sheetClass="editor-sheet"
->
       <div
         class="tab-content pages-tab"
         bind:this={pagesTabEl}
@@ -499,10 +484,6 @@
         </button>
       </div>
 
-      {#if isOpen}
-        {@render dock?.()}
-      {/if}
-
       {#if menuState}
         <Sheet
           isOpen={true}
@@ -551,7 +532,6 @@
           {/if}
         </Sheet>
       {/if}
-</Sheet>
 
 <style>
   /* Tab content */

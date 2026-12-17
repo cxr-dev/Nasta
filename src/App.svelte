@@ -1408,23 +1408,31 @@ function closeSettingsPanel() {
 
     {/if}
 
-    {#snippet editorDock()}
-      {@render primaryDock(true)}
-    {/snippet}
-
     {#if editorRequested && !hasNoRoutes && page}
-      <DeferredSurface load={() => import('./components/PageEditor.svelte')} onClose={() => { editorRequested = false; toggleEdit(); }}>
-      {#snippet children(PageEditor)}
-        <PageEditor
-        pages={pages}
-        activePageId={activePageId ?? ''}
+      <Sheet
         isOpen={editing}
         onClose={toggleEdit}
-        onSwitchPage={handlePageSwitch}
-        dock={settings.design === 'viola' ? editorDock : undefined}
-      />
-      {/snippet}
-    </DeferredSurface>
+        title={t.managePages ?? t.editingPage}
+        closeAriaLabel={t.closeEditor}
+        overlayClass="editor-overlay"
+        sheetClass="editor-sheet"
+        instantOnMobile={settings.design === 'viola'}
+      >
+        <div class="editor-body">
+          <DeferredSurface contained load={() => import('./components/PageEditor.svelte')} onClose={toggleEdit}>
+            {#snippet children(PageEditor)}
+              <PageEditor
+                pages={pages}
+                activePageId={activePageId ?? ''}
+                onSwitchPage={handlePageSwitch}
+              />
+            {/snippet}
+          </DeferredSurface>
+        </div>
+        {#if editing && settings.design === 'viola'}
+          {@render primaryDock(true)}
+        {/if}
+      </Sheet>
     {/if}
 
     {#if quickAddPresenting && page}
@@ -1542,6 +1550,17 @@ function closeSettingsPanel() {
     box-shadow: 0 8px 25px #00000022;
     transform: translateX(-50%);
   }
+  .editor-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .editor-body > :global(p[role='status']),
+  .editor-body > :global(p[role='alert']) {
+    margin: 16px;
+  }
+
   .primary-dock.editor-dock {
     position: static;
     flex-shrink: 0;
