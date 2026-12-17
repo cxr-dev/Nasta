@@ -224,6 +224,42 @@ test('Viola opens Manage pages without fading or swapping dialogs on mobile', { 
   }
 });
 
+test('Viola Manage pages shares the Nearby header and its transit tools', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/Nasta/');
+  const dock = page.getByRole('navigation', { name: 'Page navigation' });
+  await dock.getByRole('button', { name: 'Nearby', exact: true }).click();
+  const nearbyHeader = page.locator('.nearby-panel header');
+  await expect(nearbyHeader.getByRole('button', { name: 'SL map' })).toBeVisible();
+  const nearbyPhoto = await nearbyHeader.evaluate(element => getComputedStyle(element).backgroundImage);
+  expect(nearbyPhoto).toContain('radhuset');
+
+  await dock.getByRole('button', { name: 'Manage pages' }).click();
+  const editor = page.getByRole('dialog', { name: 'Manage pages' });
+  const header = editor.locator('header');
+  await expect(header.getByRole('heading', { name: 'Manage pages' })).toBeInViewport();
+  await expect(header).toHaveCSS('background-image', nearbyPhoto);
+  await expect(header.getByRole('button', { name: 'Tickets' })).toBeInViewport();
+  await expect(header.getByRole('button', { name: 'Close editor' })).toBeFocused();
+  await expect(editor.getByRole('navigation', { name: 'Page navigation' })).toBeInViewport();
+
+  await header.getByRole('button', { name: 'SL map' }).click();
+  const map = page.getByRole('dialog', { name: 'Railway map' });
+  await expect(map).toBeVisible();
+  await expect(editor).toBeHidden();
+  await map.getByRole('button', { name: 'Back' }).click();
+  await expect(map).toBeHidden();
+  await expect(header.getByRole('heading', { name: 'Manage pages' })).toBeVisible();
+
+  await header.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await expect(editor).toBeHidden();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await dock.getByRole('button', { name: 'Manage pages' }).click();
+  await header.getByRole('button', { name: 'Close editor' }).click();
+  await expect(editor).toBeHidden();
+});
+
 test('Browse stops handles departures sharing a line, direction and minute', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1392, height: 753 });
   const errors: string[] = [];

@@ -12,11 +12,13 @@
     onOpen,
     onClose,
     mapSrc,
+    historyId = 'railway-map',
   }: {
     isOpen: boolean;
     onOpen: () => void;
     onClose: () => void;
     mapSrc: string;
+    historyId?: string;
   } = $props();
 
   let closing = $state(false);
@@ -82,7 +84,7 @@
   });
 
   onMount(() => {
-    historyView = createHistoryView('railway-map', {
+    historyView = createHistoryView(historyId, {
       onEnter: () => onOpen(),
       onExit: closeFromHistory,
     });

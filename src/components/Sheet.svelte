@@ -24,6 +24,7 @@
     restoreFocusOnClose?: boolean;
     onExitComplete?: () => void;
     showHeader?: boolean;
+    header?: Snippet<[string]>;
     instantOnMobile?: boolean;
     children: Snippet;
   }
@@ -43,6 +44,7 @@
     restoreFocusOnClose = true,
     onExitComplete,
     showHeader = true,
+    header,
     instantOnMobile = false,
     children,
   }: Props = $props();
@@ -222,21 +224,25 @@
     ontouchstart={handleSheetTouchStart}
     ontouchend={handleSheetTouchEnd}
   >
-    <div
-      class="sheet-handle"
-      aria-hidden="true"
-      ontouchstart={handleHandleTouchStart}
-      ontouchmove={handleHandleTouchMove}
-      ontouchend={handleHandleTouchEnd}
-    ></div>
+    {#if header}
+      {@render header(titleId)}
+    {:else}
+      <div
+        class="sheet-handle"
+        aria-hidden="true"
+        ontouchstart={handleHandleTouchStart}
+        ontouchmove={handleHandleTouchMove}
+        ontouchend={handleHandleTouchEnd}
+      ></div>
 
-    {#if showHeader}
-      <div class="sheet-header">
-        <span id={titleId} class="sheet-title">{title}</span>
-        <SurfaceControl kind="close" label={closeAriaLabel} onclick={onClose} />
-      </div>
+      {#if showHeader}
+        <div class="sheet-header">
+          <span id={titleId} class="sheet-title">{title}</span>
+          <SurfaceControl kind="close" label={closeAriaLabel} onclick={onClose} />
+        </div>
+      {/if}
+      {#if !showHeader}<span id={titleId} class="sr-only">{title}</span>{/if}
     {/if}
-    {#if !showHeader}<span id={titleId} class="sr-only">{title}</span>{/if}
 
     {@render children()}
   </div>
