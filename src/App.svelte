@@ -27,6 +27,8 @@
   import Snackbar from './components/Snackbar.svelte';
   import SurfaceControl from './components/SurfaceControl.svelte';
   import Sheet from './components/Sheet.svelte';
+  import StationTopbar from './components/StationTopbar.svelte';
+  import MapViewer from './components/MapViewer.svelte';
   import DeferredSurface from './components/DeferredSurface.svelte';
   import type { SavedCardActionId } from './lib/savedCardActions';
   import type { Journey } from './types/journey';
@@ -58,6 +60,7 @@
 
   let editing = $state(false);
   let editorRequested = $state(false);
+  let editorMapOpen = $state(false);
   let settingsRequested = $state(false);
   let showSettings = $state(false);
   let showQuickAdd = $state(false);
@@ -892,6 +895,21 @@ function navigateFromDock(position: number) {
   navigateDeckTo(position, 'auto', false);
 }
 
+function openEditorMap() {
+  if (editing) toggleEdit();
+  editorMapOpen = true;
+}
+
+function closeEditorMap() {
+  editorMapOpen = false;
+  if (!editing) toggleEdit();
+}
+
+function openSettingsFromEditor() {
+  toggleEdit();
+  openSettingsPanel();
+}
+
 function openSettingsPanel() {
   settingsRequested = true;
   showSettings = true;
@@ -1180,7 +1198,7 @@ function closeSettingsPanel() {
   });
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (editing || showSettings || showQuickAdd || activeFeatureContext) return;
+    if (editing || editorMapOpen || showSettings || showQuickAdd || activeFeatureContext) return;
 
     // Ignore if typing in an input, textarea, or contenteditable
     const activeEl = document.activeElement;
@@ -1408,6 +1426,18 @@ function closeSettingsPanel() {
 
     {/if}
 
+    {#snippet editorHeader(titleId: string)}
+      <StationTopbar
+        title={t.managePages ?? t.editingPage}
+        {titleId}
+        backLabel={t.closeEditor}
+        onBack={toggleEdit}
+        onNetworkMap={openEditorMap}
+        onOpenSettings={openSettingsFromEditor}
+        viola
+      />
+    {/snippet}
+
     {#if editorRequested && !hasNoRoutes && page}
       <Sheet
         isOpen={editing}
@@ -1417,6 +1447,7 @@ function closeSettingsPanel() {
         overlayClass="editor-overlay"
         sheetClass="editor-sheet"
         instantOnMobile={settings.design === 'viola'}
+        header={settings.design === 'viola' ? editorHeader : undefined}
       >
         <div class="editor-body">
           <DeferredSurface contained load={() => import('./components/PageEditor.svelte')} onClose={toggleEdit}>
@@ -1433,6 +1464,16 @@ function closeSettingsPanel() {
           {@render primaryDock(true)}
         {/if}
       </Sheet>
+    {/if}
+
+    {#if editorRequested}
+      <MapViewer
+        isOpen={editorMapOpen}
+        historyId="editor-railway-map"
+        onOpen={openEditorMap}
+        onClose={closeEditorMap}
+        mapSrc={import.meta.env.BASE_URL + 'SL_railway_map.svg'}
+      />
     {/if}
 
     {#if quickAddPresenting && page}

@@ -15,18 +15,16 @@
   import { translations } from '../lib/i18n';
   import { resolveLocale } from '../stores/localeStore.svelte';
   import { getTransportType } from '../lib/getTransportType';
-  import { editPencil, mapIcon, settingsGear, slLogo } from '../icons/departureIcons';
-  import { openSlTickets } from '../lib/openSlTickets';
   import { openWalkingDirections } from '../lib/openWalkingDirections';
   import { rankStopSearchResults } from '../services/stopSearchRanking';
   import { createNearbySession, type NearbySession, type NearbySessionSnapshot } from '../services/nearbySession';
   import MapViewer from './MapViewer.svelte';
   import FullscreenMapSurface from './FullscreenMapSurface.svelte';
   import NearbyMap from './NearbyMap.svelte';
+  import StationTopbar from './StationTopbar.svelte';
   import SurfaceControl from './SurfaceControl.svelte';
   import StationDepartureCard from './StationDepartureCard.svelte';
   import TransportIcon from './TransportIcon.svelte';
-  import stationPhoto from '../assets/radhuset.webp';
   type LocationStatusState = 'off' | 'searching' | 'ready' | 'blocked' | 'unavailable' | 'permission';
   type UtilityView = 'nearby' | 'board';
   type PreviewState =
@@ -395,27 +393,6 @@
   });
 </script>
 
-{#snippet headerActions()}
-  <div class="header-actions">
-    <button type="button" class="header-icon-btn sl-ticket-btn" onclick={() => openSlTickets()} aria-label={t.openTickets}>
-      <svg class="sl-logo" viewBox="0 0 470.42 372.62" fill="none" aria-hidden="true">{@html slLogo}</svg>
-    </button>
-    <button type="button" class="header-icon-btn" onclick={() => showNetworkMap = true} aria-label={t.networkMap ?? t.mapViewerLabel}>
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html mapIcon}</svg>
-    </button>
-    {#if onEditToggle}
-      <button type="button" class="header-icon-btn" onclick={onEditToggle} aria-label={t.managePages ?? 'Manage pages'}>
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html editPencil}</svg>
-      </button>
-    {/if}
-    {#if onOpenSettings}
-      <button type="button" class="header-icon-btn" onclick={onOpenSettings} aria-label={t.settings}>
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html settingsGear}</svg>
-      </button>
-    {/if}
-  </div>
-{/snippet}
-
 <section
   class="nearby-surface"
   class:viola={settings.design === 'viola'}
@@ -426,14 +403,15 @@
 >
   {#if boardStop}
     <div class="utility-panel board-panel" aria-hidden={preview || view !== 'board' ? 'true' : undefined} inert={preview || view !== 'board'}>
-    <header class="nearby-topbar" style:--station-photo={`url("${stationPhoto}")`}>
-      <button type="button" class="icon-button" onclick={returnToNearby} aria-label={t.back ?? 'Tillbaka'}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="topbar-copy"><h1>{boardStop.name}</h1></div>
-      {#if settings.design === 'viola'}<a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:R%C3%A5dhuset_metro_station_in_August_2019.jpg" target="_blank" rel="noopener">Foto: Frank Schulenburg / CC BY-SA 4.0</a>{/if}
-      {@render headerActions()}
-    </header>
+    <StationTopbar
+      title={boardStop.name}
+      backLabel={t.back ?? 'Tillbaka'}
+      onBack={returnToNearby}
+      onNetworkMap={() => showNetworkMap = true}
+      {onEditToggle}
+      {onOpenSettings}
+      viola={settings.design === 'viola'}
+    />
     <div class="board-content">
       <div class="board-summary">
         <div><span class="summary-label">{t.distance ?? 'Avstånd'}</span><strong>{stopDistance(boardStop) || (t.stopLocation ?? 'Hållplats')}</strong></div>
@@ -536,14 +514,15 @@
     </div>
   {/if}
   <div class="utility-panel nearby-panel" aria-hidden={preview || view !== 'nearby' ? 'true' : undefined} inert={preview || view !== 'nearby'}>
-    <header class="nearby-topbar" style:--station-photo={`url("${stationPhoto}")`}>
-      <button type="button" class="icon-button" onclick={onBack} aria-label={t.backToPages ?? 'Tillbaka till sidorna'}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="topbar-copy"><h1>{t.nearbyTitle ?? 'Hållplatser nära dig'}</h1></div>
-      {#if settings.design === 'viola'}<a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:R%C3%A5dhuset_metro_station_in_August_2019.jpg" target="_blank" rel="noopener">Foto: Frank Schulenburg / CC BY-SA 4.0</a>{/if}
-      {@render headerActions()}
-    </header>
+    <StationTopbar
+      title={t.nearbyTitle ?? 'Hållplatser nära dig'}
+      backLabel={t.backToPages ?? 'Tillbaka till sidorna'}
+      {onBack}
+      onNetworkMap={() => showNetworkMap = true}
+      {onEditToggle}
+      {onOpenSettings}
+      viola={settings.design === 'viola'}
+    />
     {#if hasLocation && locationEnabled}
       <FullscreenMapSurface
         id="nearby-map"
@@ -634,19 +613,6 @@
   .nearby-surface { position: relative; height: 100%; min-height: 100%; overflow: visible; background: var(--bg); color: var(--text); }
   .utility-panel { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
   .board-panel { transform: translate3d(100%, 0, 0); }
-  .nearby-topbar { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
-  .icon-button { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
-  .icon-button svg { width: 21px; height: 21px; }
-  .topbar-copy { min-width: 0; flex: 1; }
-  .topbar-copy h1 { margin: 0; overflow: hidden; font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
-  .header-actions { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
-  .header-icon-btn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -4px; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, transform .12s ease; }
-  .header-icon-btn:hover { background: var(--accent-subtle); }
-  .header-icon-btn:active { transform: scale(.965); opacity: .9; }
-  .header-icon-btn svg { width: 24px; height: 24px; }
-  .header-icon-btn .sl-logo { width: 30.5px; height: 24px; }
-  .sl-ticket-btn { display: none; }
-  @media (max-width: 767px) { .sl-ticket-btn { display: flex; } }
   .map-wrap { position: relative; height: clamp(176px, 23dvh, 240px); flex: 0 0 auto; overflow: hidden; background: var(--surface-emphasis); --map-control-safe-top: env(safe-area-inset-top, 0px); }
   .map-wrap.nearby-map-fullscreen { position: fixed; z-index: 40; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; border-radius: 0; touch-action: none; }
   .nearby-map-expand, .nearby-map-close { position: absolute; z-index: 3; right: 12px; }
@@ -674,7 +640,7 @@
   .board-stop-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }.board-stop-list li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 32px; color: var(--text-secondary); font-size: 13px; line-height: 1.2; }.board-stop-list li.origin, .board-stop-list li.destination { color: var(--text); font-weight: 700; }
   .board-stop-list .stop-node { justify-self: center; width: 7px; height: 7px; border: 1.5px solid var(--border-strong); border-radius: 50%; background: var(--surface); }.board-stop-list li.origin .stop-node, .board-stop-list li.destination .stop-node { width: 9px; height: 9px; border-color: var(--accent); background: var(--accent); }
   .directions-action { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px 14px; padding: 0 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 700; }.directions-action svg { width: 17px; height: 17px; color: #2563EB; }
-  .station-card:active, .icon-button:active, .nearby-map-expand:active { background: var(--surface-hover); }.station-card:active { transform: scale(.99); }
+  .station-card:active, .nearby-map-expand:active { background: var(--surface-hover); }.station-card:active { transform: scale(.99); }
   @media (hover: hover) and (pointer: fine) { .station-card:hover { background: var(--surface-emphasis); } }
   .board-disruption { border: 1px solid var(--border-strong); border-radius: 8px; }
   .station-main .station-preview { font-variant-numeric: tabular-nums; }
@@ -687,15 +653,6 @@
   /* Viola extends the shared layout without changing Classic. */
   .nearby-surface.viola {
     font-family: 'Viola', sans-serif;
-.nearby-topbar { position: relative; display: flex; align-items: flex-start; gap: 12px; flex: 0 0 auto; min-height: 150px; padding: calc(18px + env(safe-area-inset-top)) 16px 16px; overflow: hidden; background: #554033 var(--station-photo) center 48% / cover no-repeat; color: #fff8ee; }
-.nearby-topbar::before { position: absolute; inset: 0; content: ''; background: linear-gradient(90deg, rgba(28,20,15,.68), rgba(28,20,15,.08)), linear-gradient(0deg, rgba(28,20,15,.42), transparent 75%); }
-.nearby-topbar > * { position: relative; z-index: 1; }
-.icon-button { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid rgba(255,248,238,.28); border-radius: 14px; background: #30271F; color: #fff8ee; }
-.photo-credit { position: absolute; left: 72px; bottom: 8px; color: rgba(255,248,238,.82); font-size: 9px; text-decoration: underline; text-underline-offset: 2px; }
-.topbar-copy h1 { margin: 0; overflow: hidden; color: #fff8ee; font-size: 23px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
-.header-actions { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
-.header-icon-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px; margin: 0; border: 1px solid rgba(255,248,238,.25); border-radius: 50%; background: #30271F; color: #fff8ee; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, transform .12s ease; }
-@media (max-width: 360px) { .nearby-topbar { flex-wrap: wrap; gap: 8px; }.topbar-copy { order: 3; flex: 0 0 calc(100% - 56px); margin-left: 56px; }.header-actions { order: 2; margin-left: auto; } }
 .map-wrap { position: relative; height: clamp(220px, 34dvh, 300px); flex: 0 0 auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 24px; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); box-shadow: 0 8px 24px var(--shadow-tint); --map-control-safe-top: env(safe-area-inset-top, 0px); }
 .nearby-map-expand { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--surface-elevated); color: var(--accent); box-shadow: 0 3px 12px var(--shadow-tint); cursor: pointer; }
 .map-skeleton { position: absolute; inset: 0; z-index: 1; background: color-mix(in srgb, var(--surface-emphasis) 86%, #8f5a3a); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
