@@ -293,7 +293,7 @@ test('Browse stops handles departures sharing a line, direction and minute', { t
   await expect(boardRows.nth(1)).toHaveClass(/open/);
   await expect(boardRows.first()).not.toHaveClass(/open/);
   await page.locator('.board-panel').getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
+  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
   await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
   await expect(page.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
   expect(errors).toEqual([]);

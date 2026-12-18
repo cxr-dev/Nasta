@@ -578,7 +578,7 @@
             focusStop={state.fullscreen ? mapFocus : null}
             resetViewToken={mapResetToken}
             markerStyle="icon"
-            overviewZoom={13.5}
+            overviewZoom={mapPage ? 13.5 : 14.2}
             label={t.nearbyMap ?? 'Karta över hållplatser i närheten'}
             locationLabel={t.youAreHere ?? t.nearbyLocationReady ?? 'Du är här'}
             interactionMode={state.fullscreen ? 'fullscreen' : 'embedded'}

@@ -288,8 +288,9 @@ test('keeps user and stop markers locked to one geographic frame', async ({ page
   const panDelta = { x: panned[0].x - fullscreen[0].x, y: panned[0].y - fullscreen[0].y };
   expect(Math.hypot(panDelta.x, panDelta.y)).toBeGreaterThan(20);
   for (let index = 1; index < panned.length; index += 1) {
-    expect(panned[index].x - fullscreen[index].x).toBeCloseTo(panDelta.x, 0);
-    expect(panned[index].y - fullscreen[index].y).toBeCloseTo(panDelta.y, 0);
+    // MapLibre projects and rounds each marker independently to a CSS pixel.
+    expect(Math.abs(panned[index].x - fullscreen[index].x - panDelta.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(panned[index].y - fullscreen[index].y - panDelta.y)).toBeLessThanOrEqual(1);
   }
   expectCoherentScale(fullscreen, panned, 1);
 
