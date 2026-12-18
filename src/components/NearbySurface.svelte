@@ -626,7 +626,7 @@
     {/snippet}
 
     {#if mapPage}
-      <div class="map-page-chrome">
+      <div class="map-page-chrome" class:list-visible={showNearbyList}>
         {#if !showNearbyList}<h1 class="sr-only">{t.mapTab}</h1>{/if}
         <button type="button" class="map-tool list-toggle" onclick={() => { showNearbyList = !showNearbyList; }}>
           {#if showNearbyList}
@@ -717,6 +717,8 @@
     display: flex; align-items: center; justify-content: flex-end; gap: 8px;
     padding: calc(12px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   }
+  .map-page-chrome.list-visible { pointer-events: none; }
+  .map-page-chrome.list-visible button { pointer-events: auto; }
   .nearby-panel:has(.map-wrap:not([hidden]) :global(.map-drawer.searching)) .map-page-chrome { visibility: hidden; }
   .map-tool.list-toggle { display: inline-flex; gap: 7px; align-items: center; justify-content: center; width: 116px; padding: 0 8px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; }
   .map-tool.list-toggle svg { width: 18px; height: 18px; }
