@@ -1286,12 +1286,15 @@ function closeSettingsPanel() {
   <nav class="primary-dock" hidden={editorMapOpen || showSettings || quickAddPresenting || Boolean(activeFeatureContext)} aria-label={t.pageNavigation ?? 'Navigation'}>
     <button type="button" class:active={!violaEditorOpen && !dockShowsNearby} aria-label={t.departuresSection} aria-current={!violaEditorOpen && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>{t.departuresSection}</span>
     </button>
     <button type="button" class:active={!violaEditorOpen && dockShowsNearby} aria-label={t.nearby} aria-current={!violaEditorOpen && utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>{t.nearby}</span>
     </button>
-    <button type="button" class:active={violaEditorOpen} aria-current={violaEditorOpen ? 'page' : undefined} onclick={toggleEdit} aria-label={t.managePages}>
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <button type="button" class:active={violaEditorOpen} aria-current={violaEditorOpen ? 'page' : undefined} onclick={() => { if (!violaEditorOpen) toggleEdit(); }} aria-label={t.managePages}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h11v14H8z M5 7H3v14h12v-2" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>{t.pages}</span>
     </button>
   </nav>
 {/snippet}
@@ -1337,16 +1340,18 @@ function closeSettingsPanel() {
       </div>
     {/if}
 
-    <div class="scroll-container" bind:this={scrollContainer} onscroll={hidePageIndicator}>
+    <div class="scroll-container" class:home-dock-clearance={settings.design === 'viola' && !hasNoRoutes && utilityView === 'pages'} bind:this={scrollContainer} onscroll={hidePageIndicator}>
       <div class="page-deck">
         {#if hasNoRoutes}
           <div class="page-transition-inner page-slot">
             <header class="empty-page-chrome">
               <h1 class="empty-page-title">Nästa</h1>
               <div class="empty-header-actions">
-                <button type="button" class="empty-header-action" onclick={toggleEdit} aria-label={t.addSegment}>
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html plusIcon}</svg>
-                </button>
+                {#if settings.design !== 'viola'}
+                  <button type="button" class="empty-header-action" onclick={toggleEdit} aria-label={t.addSegment}>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html plusIcon}</svg>
+                  </button>
+                {/if}
                 <button type="button" class="empty-header-action" onclick={openSettingsPanel} aria-label={t.settings}>
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html settingsGear}</svg>
                 </button>
@@ -1424,7 +1429,7 @@ function closeSettingsPanel() {
                 onBack={() => closeNearby()}
                 onBoardBack={() => closeBoard()}
                 onSelectStation={handleStationSelection}
-                onEditToggle={toggleEdit}
+                onEditToggle={settings.design === 'viola' ? undefined : toggleEdit}
                 onOpenSettings={openSettingsPanel}
                 boardStop={retainedBoardStop}
                 view={utilityView === 'board' ? 'board' : 'nearby'}
@@ -1622,7 +1627,8 @@ function closeSettingsPanel() {
   :global(html[data-design='viola'] input),
   :global(html[data-design='viola'] select) { font-family: inherit; }
   :global(html[data-design='viola'] ::selection) { background: var(--accent); color: var(--text-on-accent); }
-  :global(html[data-design='viola']) .scroll-container { padding: 0 0 calc(94px + env(safe-area-inset-bottom, 0px)); }
+  :global(html[data-design='viola']) .scroll-container { padding: 0; }
+  .scroll-container.home-dock-clearance { margin-bottom: calc(var(--dock-offset) + env(safe-area-inset-bottom, 0px)); }
 
   .primary-dock {
     position: absolute;
@@ -1669,21 +1675,25 @@ function closeSettingsPanel() {
     flex: 1;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    flex-direction: column;
+    gap: 4px;
     min-width: 0;
-    min-height: 46px;
-    padding: 10px 14px;
+    min-height: 48px;
+    padding: 5px 3px;
     border: 0;
     border-radius: 99px;
     background: transparent;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font: inherit;
     font-size: 11px;
+    line-height: 1.15;
+    font-weight: 700;
+    text-align: center;
     cursor: pointer;
     touch-action: manipulation;
     transition: none !important;
   }
-  .primary-dock button.active { background: var(--accent); color: var(--text-on-accent); }
+  .primary-dock button.active { background: var(--accent-subtle); color: var(--text); }
   .primary-dock button:active { opacity: 1; }
   .primary-dock svg { width: 19px; height: 19px; flex: 0 0 auto; }
   @media (hover: hover) { .primary-dock button:not(.active):hover { background: var(--surface-hover); } }
