@@ -34,7 +34,7 @@ function toHttpsImage(value: unknown): string | undefined {
   return undefined;
 }
 
-import { localDrinkVenues } from "../data/stockholmDrinkVenues";
+import { initialStockholmDrinkVenues, localDrinkVenues, stockholmDrinkIndexDate } from "../data/stockholmDrinkVenues";
 import { distanceMeters } from "./geo";
 import { persistentCache } from "./persistentCache";
 
@@ -46,7 +46,38 @@ export function clearVenueCache(): void {
   venuesInflight.clear();
 }
 const MAX_VENUE_RESULTS = 12;
-const WINE_COCKTAIL_TIMEOUT_MS = 4500;
+const OVERPASS_PRIMARY = "https://overpass-api.de/api/interpreter";
+// Public Overpass mirror with global coverage and browser CORS support.
+// Wine/cocktail queries use a coarse station-area bounding box, not exact GPS.
+const OVERPASS_DRINKS_PRIMARY = "https://overpass.private.coffee/api/interpreter";
+const DRINKS_PRIMARY_TIMEOUT_MS = 6500;
+const DRINKS_FALLBACK_TIMEOUT_MS = 4500;
+const DRINKS_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+async function queryOverpass(
+  target: string,
+  options: RequestInit,
+  timeoutMs: number,
+  signal?: AbortSignal,
+  minDataDate?: string,
+): Promise<any[] | null> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  const requestSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+  try {
+    const response = await fetch(target, { ...options, signal: requestSignal });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const baseTime = data?.osm3s?.timestamp_osm_base;
+    if (minDataDate && typeof baseTime === "string" && Date.parse(baseTime) < Date.parse(minDataDate)) return null;
+    // A runtime error or partial result is not a successful empty response.
+    return Array.isArray(data?.elements) && !data.remark ? data.elements : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(id);
+  }
+}
 const WINE_COCKTAIL_NAME = 'vinbar|wine[ -]?bar|naturvin|natural wine|enoteca|vinoteca|cocktail|speakeasy|mixology|aperitivo|takbar';
 const DRINK_VENUE_AMENITY = '^(bar|pub|restaurant|cafe|nightclub)$';
 
@@ -59,7 +90,7 @@ function wineCocktailQuery(lat: number, lon: number, radius: number): string {
   const lonSpan = span / Math.max(0.01, Math.cos(centerLat * Math.PI / 180));
   const box = [centerLat - span, centerLon - lonSpan, centerLat + span, centerLon + lonSpan].map(n => n.toFixed(5)).join(',');
   const relevant = `["amenity"~"${DRINK_VENUE_AMENITY}"]["name"]`;
-  return `[out:json][timeout:4];(
+  return `[out:json][timeout:5];(
     nwr${relevant}["name"~"${WINE_COCKTAIL_NAME}",i](${box});
     nwr["bar"~"^(wine|cocktail)$"]["name"](${box});
     nwr${relevant}["cuisine"~"(^|;)(wine|cocktail)(;|$)"](${box});
@@ -89,12 +120,12 @@ function readLocalOverpassCache(key: string): Venue[] | null {
   }
 }
 
-function writeLocalOverpassCache(key: string, value: Venue[]): void {
+function writeLocalOverpassCache(key: string, value: Venue[], ttl = OVERPASS_CACHE_TTL): void {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(
       key,
-      JSON.stringify({ expires: Date.now() + OVERPASS_CACHE_TTL, value }),
+      JSON.stringify({ expires: Date.now() + ttl, value }),
     );
   } catch {
     // ignore storage failures
@@ -179,7 +210,7 @@ export async function fetchNearbyVenues(
   const key = cacheKey(lat, lon, radius, types);
   const now = Date.now();
   const wineCocktailOnly = types.length > 0 && !types.includes("beer");
-  const prefix = wineCocktailOnly ? "venues_v3" : "venues_v2";
+  const prefix = wineCocktailOnly ? "venues_v4" : "venues_v2";
   const cache = _venuesCache;
   const TTL = 30 * 60 * 1000;
 
@@ -301,7 +332,7 @@ export async function fetchNearbyVenues(
         const beerOnly = types.length === 1 && types[0] === "beer";
         const queryRadius = Math.min(radius, wineCocktailOnly ? 3500 : beerOnly ? 2500 : 1500);
         let elements: any[] = [];
-        const url = "https://overpass-api.de/api/interpreter";
+        const url = OVERPASS_PRIMARY;
         const useProxy = Boolean(import.meta.env.VITE_USE_CORS_PROXY);
         const proxyBase =
           (import.meta.env.VITE_CORS_PROXY_BASE as string | undefined) ??
@@ -403,42 +434,41 @@ export async function fetchNearbyVenues(
           "pitchers",
         ];
 
-        const controller = new AbortController();
-        const id = setTimeout(() => controller.abort(), wineCocktailOnly ? WINE_COCKTAIL_TIMEOUT_MS : 15000);
-        const requestSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-        const requestUrl = wineCocktailOnly
-          ? `${url}?${new URLSearchParams({ data: wineCocktailQuery(lat, lon, queryRadius) })}`
-          : url;
-        const requestOptions: RequestInit = wineCocktailOnly
-          ? { signal: requestSignal }
-          : {
-              method: "POST",
-              headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-              body: `data=${encodeURIComponent(q)}`,
-              signal: requestSignal,
-            };
-        const fetchElements = async (target: string) => {
-          try {
-            const response = await fetch(target, requestOptions);
-            if (!response.ok) return null;
-            const data = await response.json();
-            // Overpass can return a 200 with only a runtime error or partial data.
-            return Array.isArray(data?.elements) && !data.remark ? data.elements : null;
-          } catch {
-            return null;
+        let payload: any[] | null;
+        if (wineCocktailOnly) {
+          const data = wineCocktailQuery(lat, lon, queryRadius);
+          payload = await queryOverpass(
+            `${OVERPASS_DRINKS_PRIMARY}?${new URLSearchParams({ data })}`,
+            {},
+            DRINKS_PRIMARY_TIMEOUT_MS,
+            signal,
+            stockholmDrinkIndexDate,
+          );
+          if (payload === null && !signal?.aborted) {
+            payload = await queryOverpass(
+              `${url}?${new URLSearchParams({ data })}`,
+              {},
+              DRINKS_FALLBACK_TIMEOUT_MS,
+              signal,
+              stockholmDrinkIndexDate,
+            );
           }
-        };
-        try {
-          let payload = await fetchElements(requestUrl);
-          if (!payload && useProxy && !requestSignal.aborted && !wineCocktailOnly) {
-            payload = await fetchElements(`${proxyBase}${encodeURIComponent(requestUrl)}`);
+        } else {
+          const options = {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: `data=${encodeURIComponent(q)}`,
+          };
+          const deadline = Date.now() + 15000;
+          payload = await queryOverpass(url, options, 15000, signal);
+          const remaining = deadline - Date.now();
+          if (payload === null && useProxy && !signal?.aborted && remaining > 0) {
+            payload = await queryOverpass(`${proxyBase}${encodeURIComponent(url)}`, options, remaining, signal);
           }
-          if (payload) {
-            elements = payload;
-            overpassQuerySucceeded = true;
-          }
-        } finally {
-          clearTimeout(id);
+        }
+        if (payload !== null) {
+          elements = payload;
+          overpassQuerySucceeded = true;
         }
 
         for (const el of elements) {
@@ -642,7 +672,10 @@ export async function fetchNearbyVenues(
       }
 
       if (signal?.aborted) throw signal.reason;
-      if (wineCocktailOnly) results.push(...localDrinkVenues(lat, lon, radius, types));
+      if (wineCocktailOnly) {
+        const getLocal = overpassQuerySucceeded ? localDrinkVenues : initialStockholmDrinkVenues;
+        results.push(...getLocal(lat, lon, radius, types));
+      }
 
       const normalizeName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
       const uniq: Venue[] = [];
@@ -712,14 +745,19 @@ export async function fetchNearbyVenues(
           (r) => r.source === "supabase" || r.source === "supabase-proxy",
         );
 
-      if (shouldPersist) {
+      // Do not persist empty or guide-only drinks results: retry sooner if the
+      // provider recovered or missing map data gets added.
+      if (shouldPersist && wineCocktailOnly && !out.some(v => v.source === "overpass")) {
+        cache.set(key, { expiry: Date.now() + 5 * 60 * 1000, data: out });
+      } else if (shouldPersist) {
+        const diskTtl = wineCocktailOnly ? DRINKS_CACHE_TTL : OVERPASS_CACHE_TTL;
         cache.set(key, { expiry: now + TTL, data: out });
-        writeLocalOverpassCache(localCacheKey, out);
+        writeLocalOverpassCache(localCacheKey, out, diskTtl);
         try {
           await persistentCache.set(
             `${prefix}:${key}`,
             out,
-            7 * 24 * 60 * 60 * 1000,
+            diskTtl,
           );
         } catch (e) {}
       }

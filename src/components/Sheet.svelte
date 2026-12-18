@@ -17,6 +17,7 @@
     overlayClass?: string;
     sheetClass?: string;
     mode?: 'sheet' | 'popover';
+    portalToBody?: boolean;
     anchor?: HTMLElement | null;
     initialFocusSelector?: string;
     onSheetTouchStart?: (e: TouchEvent) => void;
@@ -37,6 +38,7 @@
     overlayClass = '',
     sheetClass = '',
     mode = 'sheet',
+    portalToBody = false,
     anchor = null,
     initialFocusSelector = '[data-surface-control]',
     onSheetTouchStart,
@@ -60,7 +62,7 @@
   let closing = false;
   let popoverStyle = $state('');
   const titleId = `sheet-title-${++nextSheetId}`;
-  let portalEnabled = $derived(mode === 'popover');
+  let portalEnabled = $derived(portalToBody || mode === 'popover');
 
   function travel(): number {
     return Math.max(1, sheetEl?.getBoundingClientRect().height ?? window.innerHeight);

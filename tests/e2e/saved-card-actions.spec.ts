@@ -261,6 +261,41 @@ test.describe("saved card contextual actions", () => {
     expect(longPressActions).toEqual(moreActions);
   });
 
+  test("Viola long-press places departure edit and remove above the dock", {
+    tag: ["@mobile-core", "@mobile-smoke"],
+  }, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("nasta_settings", JSON.stringify({ design: "viola", language: "en" }));
+    });
+    await prepare(page, { width: 390, height: 844 });
+    await page.addStyleTag({
+      // Keep the deck in the same stacking context used while swiping/settling
+      // so this reproduces even when the browser drops its compositor layer early.
+      content: ".page-slot { will-change: transform; } :root { --safe-area-inset-bottom: 34px; }",
+    });
+    const dock = page.getByRole("navigation", { name: "Page navigation" });
+    await expect(dock).toBeVisible();
+
+    const card = page.locator(".departure-card");
+    const touch = { pointerType: "touch", pointerId: 8, clientX: 120, clientY: 120, button: 0 };
+    await card.dispatchEvent("pointerdown", touch);
+    const dialog = page.getByRole("dialog", { name: "More actions" });
+    await expect(dialog).toBeVisible();
+    await card.dispatchEvent("pointerup", touch);
+
+    const edit = dialog.getByRole("button", { name: "Edit departure" });
+    const remove = dialog.getByRole("button", { name: "Remove departure" });
+    await expect.poll(() => dialog.evaluate((overlay) => {
+      const dock = document.querySelector(".primary-dock");
+      if (!dock) return false;
+      const { x, y, width, height } = dock.getBoundingClientRect();
+      return overlay.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })).toBe(true);
+    await remove.click({ trial: true });
+    await edit.click();
+    await expect(page.getByRole("heading", { name: "Edit departure" })).toBeVisible();
+  });
+
   test("keeps the action surface legible in both color schemes", async ({
     page,
   }) => {
@@ -317,7 +352,7 @@ test.describe("saved card safe-area PWA simulation", () => {
     const activePage = page.locator(".page-slot:not(.page-slot-preview)");
     await activePage.locator(".departure-card .card-main").click();
     await activePage.locator(".departure-card").getByRole("button", { name: /more actions/i }).click();
-    const sheet = activePage.locator(".sheet.saved-card-actions-sheet");
+    const sheet = page.getByRole("dialog", { name: "More actions" }).locator(".sheet.saved-card-actions-sheet");
     await expect(sheet).toBeVisible();
     await assertLastActionReachable(sheet, "Remove departure");
   });

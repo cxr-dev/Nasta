@@ -75,6 +75,21 @@ describe('featureDiscoverySession', () => {
     expect(fetchNearbyEventsMock).toHaveBeenCalledTimes(2);
   });
 
+  it('rechecks guide-only wine results earlier after a live outage', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchNearbyVenuesMock.mockResolvedValueOnce([{ id: 'guide', source: 'stockholm-guide' }])
+        .mockResolvedValueOnce([{ id: 'live', source: 'overpass' }]);
+      const { loadFeatureDiscovery } = await loadSession();
+      const query = { lat: 59.33, lon: 18.06, mode: 'wineCocktail' as const };
+      await loadFeatureDiscovery(query);
+      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+      await expect(loadFeatureDiscovery(query)).resolves.toEqual([{ id: 'live', source: 'overpass' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reloads a venue result after the session TTL expires', async () => {
     vi.useFakeTimers();
     try {

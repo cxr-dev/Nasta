@@ -96,6 +96,7 @@
   closeAriaLabel={t.closeActions ?? 'Close actions'}
   onClose={close}
   sheetClass="saved-card-actions-sheet"
+  portalToBody
   mode={presentationMode}
   anchor={trigger}
   initialFocusSelector=".action-list button:not([disabled])"
