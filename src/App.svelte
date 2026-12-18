@@ -1281,10 +1281,22 @@ function closeSettingsPanel() {
     pageActivation.destroy();
     window.removeEventListener('popstate', handleDeckPopState);
   });
+  let dockHeight = $state(60);
+
+  function measureDock(node: HTMLElement) {
+    const measure = () => {
+      if (node.offsetHeight > 0) dockHeight = node.offsetHeight;
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
 </script>
 
 {#snippet primaryDock()}
-  <nav class="primary-dock" hidden={editorMapOpen || showSettings || quickAddPresenting || Boolean(activeFeatureContext)} aria-label={t.pageNavigation ?? 'Navigation'}>
+  <nav class="primary-dock" use:measureDock hidden={editorMapOpen || showSettings || quickAddPresenting || Boolean(activeFeatureContext)} aria-label={t.pageNavigation ?? 'Navigation'}>
     <button type="button" class:active={!violaEditorOpen && !dockShowsNearby} aria-label={t.departuresSection} aria-current={!violaEditorOpen && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span>{t.departuresSection}</span>
@@ -1305,6 +1317,8 @@ function closeSettingsPanel() {
 <ErrorBoundary>
   <main
     id="main-content"
+    class:viola-frame={settings.design === 'viola'}
+    style:--dock-height={`${dockHeight}px`}
     bind:this={mainEl}
     use:nonPassiveTouchMove
     ontouchstart={handleTouchStart}
@@ -1341,7 +1355,7 @@ function closeSettingsPanel() {
       </div>
     {/if}
 
-    <div class="scroll-container" class:home-dock-clearance={settings.design === 'viola' && !hasNoRoutes && utilityView === 'pages'} bind:this={scrollContainer} onscroll={hidePageIndicator}>
+    <div class="scroll-container" class:has-dock-tail={settings.design === 'viola' && !hasNoRoutes} bind:this={scrollContainer} onscroll={hidePageIndicator}>
       <div class="page-deck">
         {#if hasNoRoutes}
           <div class="page-transition-inner page-slot">
@@ -1623,20 +1637,31 @@ function closeSettingsPanel() {
     font-display: swap;
   }
 
-  :global(html[data-design='viola']) { --dock-offset: 88px; }
+  .viola-frame {
+    --dock-bottom: max(6px, calc(var(--safe-area-inset-bottom) + 2px));
+    --dock-content-inset: calc(var(--dock-bottom) + var(--dock-height) + 8px);
+  }
+  /* An installed iOS app can keep a stale dynamic viewport height on resume. */
+  @media (display-mode: standalone) {
+    main.viola-frame { position: fixed; inset: 0; height: auto; }
+  }
   :global(html[data-design='viola'] body) { font-family: 'Viola', sans-serif; }
   :global(html[data-design='viola'] button),
   :global(html[data-design='viola'] input),
   :global(html[data-design='viola'] select) { font-family: inherit; }
   :global(html[data-design='viola'] ::selection) { background: var(--accent); color: var(--text-on-accent); }
   :global(html[data-design='viola']) .scroll-container { padding: 0; }
-  .scroll-container.home-dock-clearance { margin-bottom: calc(var(--dock-offset) + env(safe-area-inset-bottom, 0px)); }
+  :global(html[data-design='viola']) .scroll-container.has-dock-tail,
+  .viola-editor :global(.tab-content) {
+    padding-bottom: var(--dock-content-inset);
+    scroll-padding-bottom: var(--dock-content-inset);
+  }
 
   .primary-dock {
     position: absolute;
     z-index: 350;
     left: 50%;
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    bottom: var(--dock-bottom);
     display: flex;
     align-items: center;
     gap: 3px;
@@ -1664,7 +1689,6 @@ function closeSettingsPanel() {
     z-index: calc(var(--z-overlay) + 1);
     display: flex;
     flex-direction: column;
-    padding-bottom: calc(var(--dock-offset) + env(safe-area-inset-bottom, 0px));
     background: var(--bg);
     transition: none !important;
   }
@@ -1921,7 +1945,7 @@ function closeSettingsPanel() {
   .page-dot-indicator {
     position: absolute;
     left: 50%;
-    bottom: calc(var(--dock-offset, 12px) + env(safe-area-inset-bottom, 0px));
+    bottom: var(--dock-content-inset, calc(12px + env(safe-area-inset-bottom, 0px)));
     display: flex;
     justify-content: center;
     pointer-events: none;

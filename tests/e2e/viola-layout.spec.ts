@@ -338,7 +338,7 @@ test('Viola home fits three departures above the dock and has one editor entry',
     const rect = await row.boundingBox();
     expect(rect!.y + rect!.height).toBeLessThan(bounds!.y);
   }
-  expect(await page.locator('.scroll-container').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(bounds!.y);
+  expect(await page.locator('.scroll-container').evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThan(bounds!.y + bounds!.height);
   const followup = rows.first().locator('.station-clock-times');
   for (const theme of ['dark', 'light', 'dark']) {
     const currentTheme = await page.locator('html').getAttribute('data-theme');
@@ -372,4 +372,77 @@ test('Viola home fits three departures above the dock and has one editor entry',
   await dock.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.locator('.nearby-panel')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toHaveCount(1);
+});
+
+
+test('Viola shares a bottom inset without clipping the home or pages scroll areas', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/Nasta/');
+  await page.evaluate(() => {
+    const [page] = JSON.parse(localStorage.getItem('nasta_routes')!);
+    const [segment] = page.segments;
+    page.segments = Array.from({ length: 10 }, (_, index) => ({
+      ...segment, id: `tail-${index}`, sortOrder: index,
+    }));
+    localStorage.setItem('nasta_routes', JSON.stringify([page, ...Array.from({ length: 14 }, (_, index) => ({
+      id: `page-tail-${index}`, name: `Page ${index + 2}`, segments: [],
+    }))]));
+  });
+  await page.reload();
+  const app = page.locator('main');
+  const dock = page.getByRole('navigation', { name: 'Page navigation' });
+  const scroll = page.locator('.scroll-container');
+  await expect(dock).toBeVisible();
+  const bottomGap = () => dock.evaluate(el => el.closest('main')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+  await page.locator('html').evaluate(el => el.style.setProperty('--safe-area-inset-bottom', '0px'));
+  await expect.poll(bottomGap).toBeCloseTo(6, 0);
+  await page.locator('html').evaluate(el => el.style.setProperty('--safe-area-inset-bottom', '34px'));
+  await expect.poll(bottomGap).toBeCloseTo(36, 0);
+  const dockBox = (await dock.boundingBox())!;
+  const dockBottom = dockBox.y + dockBox.height;
+  expect(await scroll.evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThan(dockBottom);
+
+  const rows = page.locator('.page-slot:not(.page-slot-preview) .departure-card.compact');
+  await expect(rows).toHaveCount(10);
+  // Align a departure with the dock: it still paints next to the floating bar.
+  await rows.last().evaluate(el => {
+    const scroller = el.closest('.scroll-container')!;
+    const bar = document.querySelector('.primary-dock')!.getBoundingClientRect();
+    scroller.scrollTop += el.getBoundingClientRect().top + 14 - bar.top - 10;
+  });
+  await expect.poll(() => rows.last().evaluate(el => {
+    const row = el.getBoundingClientRect();
+    const bar = document.querySelector('.primary-dock')!.getBoundingClientRect();
+    const y = Math.max(row.top + 2, bar.top + 2);
+    return y < Math.min(row.bottom, bar.bottom) && el.contains(document.elementFromPoint(row.left + 5, y));
+  })).toBe(true);
+  await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  expect(await rows.last().evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(dockBox.y);
+
+  await dock.getByRole('button', { name: 'Map', exact: true }).click();
+  const map = page.locator('.map-wrap.map-page:not([hidden])');
+  await expect(map.locator('canvas')).toBeVisible();
+  const rect = (await map.boundingBox())!;
+  expect(rect.y + rect.height).toBeGreaterThan(dockBottom);
+  const drawer = map.getByRole('region', { name: 'Departure panel' });
+  await expect.poll(async () => {
+    const bounds = (await drawer.boundingBox())!;
+    return dockBox.y - bounds.y - bounds.height;
+  }).toBeCloseTo(8, 0);
+  expect(await dock.boundingBox()).toEqual(dockBox);
+
+  await dock.getByRole('button', { name: 'Manage pages' }).click();
+  const editor = page.getByRole('region', { name: 'Manage pages' });
+  const list = editor.getByRole('region', { name: 'Pages', exact: true });
+  await expect(list).toBeVisible();
+  expect(await list.evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThan(dockBottom);
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  expect(await list.locator('.add-btn').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(dockBox.y);
+  expect(await dock.boundingBox()).toEqual(dockBox);
+
+  await dock.getByRole('button', { name: 'Departures', exact: true }).click();
+  await app.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(dock).toBeHidden();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  expect(await dock.boundingBox()).toEqual(dockBox);
 });
