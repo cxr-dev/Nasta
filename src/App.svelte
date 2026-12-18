@@ -179,6 +179,7 @@
   let nearbySurfaceModule: Promise<typeof import('./components/NearbySurface.svelte')> | null = null;
   let nearbySurfaceAttempt = $state(0);
   let nearbyVisited = $state(false);
+  let openMapRequest = $state(0);
   let showNearby = $derived(utilityView !== 'pages');
   let dockShowsNearby = $derived(isTransitioning && !editing
     ? Math.round(deckPresentation) >= pages.length
@@ -821,7 +822,7 @@
 
   function pageSwipeIsExcludedTarget(target: EventTarget | null): boolean {
     return target instanceof Element && Boolean(target.closest(
-      'a, input, textarea, select, [contenteditable="true"], [data-no-page-swipe], .map-viewer, .map-preview, .segment-swipe-container, .drag-handle, .directions-action, .header-actions, .icon-button, button:not(.card-main):not(.station-card), [role="button"]:not(.card-main):not(.station-card)',
+      'a, input, textarea, select, [contenteditable="true"], [data-no-page-swipe], .map-viewer, .map-preview, .map-page .nearby-map, .map-page .map-drawer, .segment-swipe-container, .drag-handle, .directions-action, .header-actions, .icon-button, button:not(.card-main):not(.station-card), [role="button"]:not(.card-main):not(.station-card)',
     ));
   }
 
@@ -1288,9 +1289,9 @@ function closeSettingsPanel() {
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span>{t.departuresSection}</span>
     </button>
-    <button type="button" class:active={!violaEditorOpen && dockShowsNearby} aria-label={t.nearby} aria-current={!violaEditorOpen && utilityView !== 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}>
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>
-      <span>{t.nearby}</span>
+    <button type="button" class:active={!violaEditorOpen && dockShowsNearby} aria-label={t.mapTab} aria-current={!violaEditorOpen && utilityView !== 'pages' ? 'page' : undefined} onclick={() => { openMapRequest += 1; navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' })); }}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>{t.mapTab}</span>
     </button>
     <button type="button" class:active={violaEditorOpen} aria-current={violaEditorOpen ? 'page' : undefined} onclick={() => { if (!violaEditorOpen) toggleEdit(); }} aria-label={t.managePages}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h11v14H8z M5 7H3v14h12v-2" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -1436,6 +1437,7 @@ function closeSettingsPanel() {
                 session={nearbySession}
                 preview={!showNearby || violaEditorOpen}
                 prepareMap={pageSwipeSettling}
+                {openMapRequest}
               />
             {:catch}
               <div class="nearby-preview-shell nearby-load-fallback">
@@ -1447,7 +1449,7 @@ function closeSettingsPanel() {
       </div>
     {/if}
 
-    {#if pages.length >= 1 && !editing && !hasNoRoutes}
+    {#if pages.length >= 1 && !editing && !hasNoRoutes && (settings.design !== 'viola' || !showNearby)}
             <div class="page-dot-indicator" class:visible={pageIndicatorVisible || showNearby} aria-hidden="true">
               <div class="page-dots">
                 <span class="nearby-dot" class:active={showNearby} aria-hidden="true">

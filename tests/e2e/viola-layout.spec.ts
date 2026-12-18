@@ -99,7 +99,7 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
   await expect(home.locator('.home-nearby-ticket')).toContainText('9 min');
 
   await home.getByRole('button', { name: 'Browse stops', exact: true }).click();
-  const nearbySearch = page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' });
+  const nearbySearch = page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' });
   await expect(nearbySearch).toBeInViewport();
   await page.locator('.primary-dock button').first().click();
   await expect(home.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
@@ -149,7 +149,7 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
     await home.getByRole('button', { name: 'Browse stops', exact: true }).click();
     await expect(nearbySearch).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath(`viola-browse-dark-${width}.png`) });
-    await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
+    await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Departures', exact: true }).click();
     await expect(home.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -171,9 +171,9 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   const editorDock = dock;
   await expect(editorDock).toBeInViewport();
   await expect(editorDock.getByRole('button', { name: 'Manage pages' })).toHaveAttribute('aria-current', 'page');
-  await editorDock.getByRole('button', { name: 'Nearby', exact: true }).click();
+  await editorDock.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(editor).toBeHidden();
-  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
 
   await manage.click();
   await expect(editor).toBeVisible();
@@ -229,8 +229,9 @@ test('Viola Manage pages shares the Nearby header and its transit tools', { tag:
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/Nasta/');
   const dock = page.getByRole('navigation', { name: 'Page navigation' });
-  await dock.getByRole('button', { name: 'Nearby', exact: true }).click();
-  const nearbyHeader = page.locator('.nearby-panel header');
+  await dock.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.getByRole('button', { name: 'Show list', exact: true }).click();
+  const nearbyHeader = page.locator('.nearby-list-screen header');
   await expect(nearbyHeader.getByRole('button', { name: 'SL map' })).toBeVisible();
   const nearbyPhoto = await nearbyHeader.evaluate(element => getComputedStyle(element).backgroundImage);
   expect(nearbyPhoto).toContain('radhuset');
@@ -280,7 +281,8 @@ test('Browse stops handles departures sharing a line, direction and minute', { t
   await expect(page.locator('.home-nearby .nearby-map')).toHaveAttribute('aria-busy', 'false');
   await page.getByRole('button', { name: 'Browse stops', exact: true }).click();
   await expect(page.locator('.deck-moving')).toHaveCount(0);
-  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Show list', exact: true }).click();
   const station = page.locator('.nearby-panel .station-card').first();
   await expect(station.locator('.departure-preview')).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath('browse-stops-coincident-departures.png') });
@@ -291,7 +293,7 @@ test('Browse stops handles departures sharing a line, direction and minute', { t
   await expect(boardRows.nth(1)).toHaveClass(/open/);
   await expect(boardRows.first()).not.toHaveClass(/open/);
   await page.locator('.board-panel').getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
   await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
   await expect(page.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
   expect(errors).toEqual([]);
@@ -322,7 +324,7 @@ test('Viola home fits three departures above the dock and has one editor entry',
   await expect(home.locator('.section-count')).toHaveCount(0);
   await expect(home.locator('.content-section-heading')).toHaveClass(/section-heading-sr-only/);
   await expect(dock).toContainText('Departures');
-  await expect(dock).toContainText('Nearby');
+  await expect(dock).toContainText('Map');
   await expect(dock).toContainText('Pages');
   const controls = home.locator('.hero-tools');
   await controls.locator('summary').click();
@@ -339,7 +341,16 @@ test('Viola home fits three departures above the dock and has one editor entry',
   expect(await page.locator('.scroll-container').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(bounds!.y);
   const followup = rows.first().locator('.station-clock-times');
   for (const theme of ['dark', 'light', 'dark']) {
-    await page.locator('html').evaluate((html, theme) => { html.dataset.theme = theme; }, theme);
+    const currentTheme = await page.locator('html').getAttribute('data-theme');
+    if (currentTheme !== theme) {
+      await page.evaluate((theme) => {
+        const settings = JSON.parse(localStorage.getItem('nasta_settings')!);
+        localStorage.setItem('nasta_settings', JSON.stringify({ ...settings, theme }));
+      }, theme);
+      await page.reload();
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(followup).toContainText('Then');
     const colors = await followup.evaluate((el) => {
       const ctx = document.createElement('canvas').getContext('2d')!;
       const hex = (color: string) => {
@@ -358,7 +369,7 @@ test('Viola home fits three departures above the dock and has one editor entry',
   await expect(page.locator('.quick-add-drawer')).toBeVisible();
   await page.getByRole('button', { name: 'Close add form' }).click();
   await expect(page.locator('.quick-add-drawer')).toBeHidden();
-  await dock.getByRole('button', { name: 'Nearby', exact: true }).click();
+  await dock.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.locator('.nearby-panel')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toHaveCount(1);
 });

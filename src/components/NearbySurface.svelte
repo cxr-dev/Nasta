@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { DepartureFetchDiagnostics, TransitDeparture, TransitStopSearchResult } from '../providers/types';
   import { transitService } from '../providers/init';
   import {
@@ -14,6 +14,7 @@
   import { getSettings, setLocationServicesEnabled } from '../stores/settingsStore.svelte';
   import { translations } from '../lib/i18n';
   import { resolveLocale } from '../stores/localeStore.svelte';
+  import { primaryStopMode } from '../lib/nearbyTransport';
   import { getTransportType } from '../lib/getTransportType';
   import { openWalkingDirections } from '../lib/openWalkingDirections';
   import { rankStopSearchResults } from '../services/stopSearchRanking';
@@ -25,6 +26,7 @@
   import StationTopbar from './StationTopbar.svelte';
   import StationDepartureCard from './StationDepartureCard.svelte';
   import TransportIcon from './TransportIcon.svelte';
+  const STOCKHOLM_CENTER: [number, number] = [59.33, 18.06];
   type LocationStatusState = 'off' | 'searching' | 'ready' | 'blocked' | 'unavailable' | 'permission';
   type UtilityView = 'nearby' | 'board';
   type PreviewState =
@@ -43,6 +45,7 @@
     view = 'nearby',
     preview = false,
     prepareMap = false,
+    openMapRequest = 0,
     session = null,
   }: {
     onBack: () => void;
@@ -54,6 +57,7 @@
     view?: UtilityView;
     preview?: boolean;
     prepareMap?: boolean;
+    openMapRequest?: number;
     session?: NearbySession | null;
   } = $props();
 
@@ -78,6 +82,7 @@
   let t = $derived(translations[resolveLocale(settings.language)]);
   let location = $state<LocationSnapshot>(getLocationSnapshot());
   let nearbyStops = $state<TransitStopSearchResult[]>([]);
+  let mapStops = $state<TransitStopSearchResult[]>([]);
   let searchResults = $state<TransitStopSearchResult[]>([]);
   let query = $state('');
   let loading = $state(false);
@@ -110,14 +115,26 @@
   let mounted = $state(false);
   let utilityActive = $state(false);
   let nearbyMapFullscreen = $state(false);
+  let showNearbyList = $state(false);
+  let listEntryButton = $state<HTMLButtonElement>();
+  let mapEntryButton = $state<HTMLButtonElement>();
   let mapStop = $state<TransitStopSearchResult | null>(null);
-  let mapFocus = $state<{ coord: [number, number]; revealOnly: boolean } | null>(null);
+  let mapFocus = $state<{ coord: [number, number]; revealOnly: boolean; maxVisibleFraction: number } | null>(null);
   let mapResetToken = $state(0);
   let surfaceEl = $state<HTMLElement | null>(null);
 
-  let displayedStops = $derived(query.trim().length >= 2 ? searchResults : nearbyStops);
   let hasLocation = $derived(Boolean(location.position));
   let locationEnabled = $derived(Boolean(settings.locationServicesEnabled));
+  let displayedStops = $derived(query.trim().length >= 2 ? searchResults : nearbyStops);
+  let mapPage = $derived(settings.design === 'viola');
+  let mapCenter = $derived(locationEnabled && location.position ? location.position : STOCKHOLM_CENTER);
+  let mapMarkers = $derived.by(() => {
+    const source = query.trim().length >= 2 ? searchResults : hasLocation && locationEnabled ? mapStops : [];
+    if (!mapStop?.coord || source.some((stop) => stop.id === mapStop?.id && stop.coord)) return source;
+    return [mapStop, ...source.filter((stop) => stop.id !== mapStop?.id)];
+  });
+  let nearestStop = $derived(hasLocation && locationEnabled ? nearbyStops[0] ?? null : null);
+  let nearestPreview = $derived(nearestStop ? previews.get(nearestStop.id) : null);
   let locationStatus = $derived.by((): { state: LocationStatusState; label: string } => {
     if (!locationEnabled) return { state: 'off', label: t.nearbyLocationOff ?? 'Location off' };
     if (location.position) return { state: 'ready', label: t.nearbyLocationReady ?? 'Your location' };
@@ -164,6 +181,30 @@
       locationActionMessage = t.nearbyLocationSettings ?? 'Tillåt platsåtkomst i webbläsarens inställningar.';
     }
   }
+
+  $effect(() => {
+    openMapRequest;
+    showNearbyList = false;
+  });
+
+  async function switchNearbyList(list: boolean) {
+    showNearbyList = list;
+    await tick();
+    (list ? mapEntryButton : listEntryButton)?.focus({ preventScroll: true });
+  }
+
+  function useMapPosition() {
+    if (locationEnabled && location.position) {
+      // Keep my position in the visible map, above the half-height drawer.
+      mapFocus = { coord: location.position, revealOnly: false, maxVisibleFraction: .38 };
+    } else {
+      void useLocation();
+    }
+  }
+
+  let positionLabel = $derived(locationEnabled && hasLocation ? t.mapRecenter : locationEnabled
+    ? (location.access === 'denied' || location.access === 'prompt' ? t.nearbyLocationPermission : t.nearbyLocationTryAgain)
+    : t.locationEnableBtn);
 
   function retryNearbyMap() {
     nearbyMapError = false;
@@ -282,7 +323,7 @@
 
   function selectStopFromMap(stop: TransitStopSearchResult, revealOnly: boolean) {
     mapStop = stop;
-    if (stop.coord) mapFocus = { coord: stop.coord, revealOnly };
+    if (stop.coord) mapFocus = { coord: stop.coord, revealOnly, maxVisibleFraction: mapPage ? .38 : .48 };
   }
 
   function copyBoardDiagnostics() {
@@ -318,6 +359,7 @@
   function applySessionSnapshot(snapshot: NearbySessionSnapshot) {
     query = snapshot.query;
     nearbyStops = snapshot.nearbyStops;
+    mapStops = snapshot.mapStops;
     searchResults = rankStopSearchResults(snapshot.searchResults, snapshot.query, location.position);
     selectedId = snapshot.selectedId;
     previews = snapshot.previews;
@@ -516,37 +558,27 @@
     </div>
   {/if}
   <div class="utility-panel nearby-panel" aria-hidden={preview || view !== 'nearby' ? 'true' : undefined} inert={preview || view !== 'nearby'}>
-    <StationTopbar
-      title={t.nearbyTitle ?? 'Hållplatser nära dig'}
-      backLabel={t.backToPages ?? 'Tillbaka till sidorna'}
-      {onBack}
-      onNetworkMap={() => showNetworkMap = true}
-      {onEditToggle}
-      {onOpenSettings}
-      viola={settings.design === 'viola'}
-    />
-    {#if (hasLocation && locationEnabled) || nearbyMapFullscreen}
-      <NearbyMapViewport
-        label={t.nearbyMap}
-        enabled={!preview && view === 'nearby' && hasLocation && locationEnabled}
-        bind:fullscreen={nearbyMapFullscreen}
-      >
-      {#snippet content(state)}
+    {#snippet nearbyMapContent(state: { fullscreen: boolean; open: () => void; close: () => void })}
       <div
         class="map-wrap"
         class:nearby-map-fullscreen={state.fullscreen}
+        class:map-page={mapPage}
+        hidden={mapPage && showNearbyList}
       >
       <svelte:boundary>
         {#key nearbyMapAttempt}
           <NearbyMap
-            active={(!preview || prepareMap) && view === 'nearby'}
+            active={(!preview || prepareMap) && view === 'nearby' && (!mapPage || !showNearbyList)}
             retainOnDeactivate
             {location}
-            stops={displayedStops}
+            center={mapPage ? mapCenter : null}
+            showLocationMarker={locationEnabled}
+            stops={mapMarkers}
             selectedId={mapStop?.id ?? null}
             focusStop={state.fullscreen ? mapFocus : null}
             resetViewToken={mapResetToken}
             markerStyle="icon"
+            overviewZoom={13.5}
             label={t.nearbyMap ?? 'Karta över hållplatser i närheten'}
             locationLabel={t.youAreHere ?? t.nearbyLocationReady ?? 'Du är här'}
             interactionMode={state.fullscreen ? 'fullscreen' : 'embedded'}
@@ -563,7 +595,20 @@
           <div class="map-fallback">{t.mapUnavailable ?? 'Kartan är inte tillgänglig. Listan fungerar fortfarande.'}</div>
         {/snippet}
       </svelte:boundary>
-      {#if state.fullscreen}
+      {#if mapPage}
+        <header class="map-page-chrome">
+          <h1>{t.mapTab}</h1>
+          <div class="map-page-actions">
+            <button type="button" class="map-tool list-toggle" bind:this={listEntryButton} onclick={() => void switchNearbyList(true)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" stroke-linecap="round"/></svg>{t.mapShowList}
+            </button>
+            <button type="button" class="map-tool" aria-label={positionLabel} title={positionLabel} onclick={useMapPosition} disabled={location.isLoading}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </div>
+        </header>
+        {#if locationActionMessage}<p class="map-location-message" role="status">{locationActionMessage}</p>{/if}
+      {:else if state.fullscreen}
         <div class="nearby-map-tools">
           <button type="button" class="map-tool" data-map-close aria-label={t.minimizeMap} onclick={state.close}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/></svg>
@@ -582,7 +627,11 @@
       {#if state.fullscreen}
         <NearbyMapDrawer
           stop={mapStop}
-          stops={displayedStops}
+          stops={mapPage ? (query.trim().length >= 2 ? searchResults : locationEnabled && hasLocation ? nearbyStops : []) : displayedStops}
+          {mapPage}
+          active={!preview && view === 'nearby' && (!mapPage || !showNearbyList)}
+          {nearestStop}
+          nearestPreview={nearestPreview?.state === 'ready' ? nearestPreview.departures : []}
           {query}
           searching={searching || loading}
           {searchError}
@@ -593,10 +642,37 @@
         />
       {/if}
       </div>
-      {/snippet}
-      </NearbyMapViewport>
+    {/snippet}
+
+    {#if mapPage}
+      {@render nearbyMapContent({ fullscreen: true, open: () => {}, close: () => {} })}
     {/if}
-    <div class="nearby-content">
+
+    <div class="nearby-list-screen" hidden={mapPage && !showNearbyList}>
+      <StationTopbar
+        title={t.nearbyTitle ?? 'Hållplatser nära dig'}
+        backLabel={t.backToPages ?? 'Tillbaka till sidorna'}
+        {onBack}
+        onNetworkMap={() => showNetworkMap = true}
+        {onEditToggle}
+        {onOpenSettings}
+        viola={mapPage}
+      />
+      {#if mapPage}
+        <div class="list-mode-switch">
+          <button type="button" class="map-tool list-toggle" bind:this={mapEntryButton} onclick={() => void switchNearbyList(false)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" stroke-linejoin="round"/></svg>{t.mapShowMap}
+          </button>
+        </div>
+      {:else if (hasLocation && locationEnabled) || nearbyMapFullscreen}
+        <NearbyMapViewport
+          label={t.nearbyMap}
+          enabled={!preview && view === 'nearby' && hasLocation && locationEnabled}
+          bind:fullscreen={nearbyMapFullscreen}
+          content={nearbyMapContent}
+        />
+      {/if}
+      <div class="nearby-content">
       <div class="search-wrap">
         <label for="nearby-search">{t.searchStops ?? 'Sök hållplats'}</label>
         <div class="search-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5" stroke-linecap="round"/></svg><input id="nearby-search" bind:value={query} oninput={handleSearchInput} placeholder={t.searchPlaceholder ?? 'Sök hållplats'} autocomplete="off" enterkeyhint="search" /></div>
@@ -621,7 +697,7 @@
             {@const previewState = previews.get(stop.id) ?? { state: 'loading' }}
             <button type="button" class="station-card" class:selected={selectedId === stop.id} data-stop-id={stop.id} onclick={() => selectStop(stop)}>
               <span class="station-mode" aria-hidden="true">
-                <TransportIcon type={getTransportType(stop.modes[0])} size={20} />
+                {#if primaryStopMode(stop.modes)}<TransportIcon type={getTransportType(primaryStopMode(stop.modes))} size={20} />{:else}<span aria-hidden="true">•</span>{/if}
               </span>
               <span class="station-main"><span class="station-title"><strong>{stop.name}</strong>{#if stopDistance(stop)}<span class="station-meta">{stopDistance(stop)}</span>{/if}</span><span class="station-preview" class:muted={previewState.state !== 'ready'} class:preview-empty={previewState.state === 'empty'} class:preview-unavailable={previewState.state === 'unavailable'}>{#if previewState.state === 'ready'}{#each previewState.departures as departure (departure.id)}<StationDepartureCard variant="preview" destination={departure.destination} line={departure.line} transportType={getTransportType(departure.transportMode)} scheduledTime={departure.scheduledTime} countdown={departureLabel(departure)} countdownColor={departureCountdownColor(departure)} />{/each}{:else if previewState.state === 'loading'}<i class="preview-skeleton"></i><i class="preview-skeleton"></i><i class="preview-skeleton"></i>{:else if previewState.state === 'empty'}{t.noDeparturesAvailable ?? 'Inga kommande avgångar'}{:else}{t.departuresUnavailable ?? 'Avgångar kunde inte läsas in'}{/if}</span></span>
               <svg class="station-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -629,6 +705,7 @@
           {/each}
         </div>
       {/if}
+      </div>
     </div>
   </div>
 </section>
@@ -643,6 +720,26 @@
   .board-panel { transform: translate3d(100%, 0, 0); }
   .map-wrap { position: relative; height: clamp(176px, 23dvh, 240px); flex: 0 0 auto; overflow: hidden; background: var(--surface-emphasis); --map-control-safe-top: env(safe-area-inset-top, 0px); }
   .map-wrap.nearby-map-fullscreen { position: absolute; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+  .nearby-list-screen { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .nearby-list-screen[hidden], .map-wrap[hidden] { display: none; }
+  .map-page-chrome {
+    position: absolute;
+    top: 0; right: 0; left: 0; z-index: 6;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(12px + var(--map-control-safe-top)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+    pointer-events: none;
+  }
+  .map-wrap.map-page:has(:global(.map-drawer.searching)) .map-page-chrome { visibility: hidden; }
+  .map-page-chrome h1, .map-page-actions { pointer-events: auto; }
+  .map-page-chrome h1 { margin: 0; padding: 8px 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 15px; line-height: 1.3; }
+  .map-page-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+  .map-tool.list-toggle { display: inline-flex; gap: 7px; align-items: center; justify-content: center; width: auto; min-width: 44px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; }
+  .map-tool.list-toggle svg { width: 18px; height: 18px; }
+  .list-mode-switch { display: flex; justify-content: flex-end; padding: 8px 16px 0; }
+  .map-location-message { position: absolute; z-index: 5; top: calc(64px + var(--map-control-safe-top)); right: 12px; max-width: min(250px, calc(100% - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 13px; }
+  .map-page.nearby-map-fullscreen :global(.maplibregl-ctrl-bottom-right) { top: calc(62px + var(--map-control-safe-top)); }
+  .map-wrap.map-page :global(.nearby-user-marker-label) { display: none; }
+  .map-page.nearby-map-fullscreen .map-fallback { top: calc(94px + var(--map-control-safe-top)); }
   .nearby-map-expand, .nearby-map-tools { position: absolute; z-index: 5; right: max(12px, env(safe-area-inset-right, 0px)); }
   .nearby-map-expand { top: 12px; }
   .nearby-map-tools { top: calc(12px + var(--map-control-safe-top)); display: grid; gap: 8px; }

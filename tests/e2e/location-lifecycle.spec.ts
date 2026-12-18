@@ -155,10 +155,10 @@ test.describe('Viola location and touch controls', () => {
     for (let visit = 0; visit < 2; visit += 1) {
       if (visit) await page.reload();
       const dock = page.locator('.primary-dock');
-      await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
+      await dock.getByRole('button', { name: 'Map', exact: true }).tap();
       const surface = page.locator('.nearby-surface');
       await expect(surface.getByRole('button', { name: /Allow location|Enable location/i })).toHaveCount(0);
-      await expect(surface.locator('.station-card').filter({ hasText: 'T-Centralen' })).toBeVisible();
+      await expect(surface.locator('.map-wrap.map-page .nearby-stop-marker[aria-label="T-Centralen"]')).toBeVisible();
       await expect(surface.locator('.location-prompt')).toHaveCount(0);
       await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
       await page.locator('.page-slot .card-main').tap();
@@ -198,8 +198,8 @@ test.describe('Viola location and touch controls', () => {
 
       const dock = page.locator('.primary-dock');
       for (let visit = 0; visit < 3; visit += 1) {
-        await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
-        await expect(page.locator('.nearby-surface .location-prompt button')).toBeVisible();
+        await dock.getByRole('button', { name: 'Map', exact: true }).tap();
+        await expect(page.locator('.map-page-chrome button[aria-label]')).toBeVisible();
         await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
         await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toHaveAttribute('aria-current', 'page');
       }

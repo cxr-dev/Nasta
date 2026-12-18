@@ -80,9 +80,9 @@ test.describe('native motion regressions', () => {
   test('gives the Viola dock visible labels and accessible names', async ({ page }) => {
     await openMotionApp(page, [pages[0]], true, 'viola');
     const dock = page.locator('.primary-dock');
-    await expect(dock.locator('button span')).toHaveText(['Departures', 'Nearby', 'Pages']);
+    await expect(dock.locator('button span')).toHaveText(['Departures', 'Map', 'Pages']);
     await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toBeVisible();
-    await expect(dock.getByRole('button', { name: 'Nearby', exact: true })).toBeVisible();
+    await expect(dock.getByRole('button', { name: 'Map', exact: true })).toBeVisible();
     await expect(dock.getByRole('button', { name: 'Manage pages', exact: true })).toBeVisible();
   });
 
@@ -99,7 +99,7 @@ test.describe('native motion regressions', () => {
 
   test('Viola dock selections are usable immediately and can be reversed by touch', async ({ page }) => {
     await openMotionApp(page, [pages[0]], true, 'viola');
-    const nearby = page.locator('.primary-dock').getByRole('button', { name: 'Nearby', exact: true });
+    const nearby = page.locator('.primary-dock').getByRole('button', { name: 'Map', exact: true });
     const home = page.locator('.primary-dock').getByRole('button', { name: 'Departures', exact: true });
     const selectedColor = await home.evaluate(element => getComputedStyle(element).backgroundColor);
     await nearby.tap();
@@ -119,7 +119,7 @@ test.describe('native motion regressions', () => {
   test('swipes between Nearby and Edit Pages without replacing the Viola dock', async ({ page }) => {
     await openMotionApp(page, [pages[0]], false, 'viola');
     const dock = page.getByRole('navigation', { name: 'Page navigation' });
-    const nearby = dock.getByRole('button', { name: 'Nearby', exact: true });
+    const nearby = dock.getByRole('button', { name: 'Map', exact: true });
     const manage = dock.getByRole('button', { name: 'Manage pages', exact: true });
     const editor = page.getByRole('region', { name: 'Manage pages', exact: true });
     const originalDock = await dock.elementHandle();
@@ -131,9 +131,12 @@ test.describe('native motion regressions', () => {
       await emitTouch(page, selector, 'touchend', to, 90);
     }
     await nearby.tap();
-    await expect(page.locator('.nearby-panel header h1')).toBeVisible();
+    await expect(page.locator('.map-page-chrome h1')).toBeVisible();
 
-    await swipe('.nearby-panel header h1', 300, 85);
+    await swipe('.map-page .nearby-map', 300, 85);
+    await expect(editor).toBeHidden();
+    await expect(nearby).toHaveAttribute('aria-current', 'page');
+    await swipe('.map-page-chrome h1', 300, 85);
     await expect(editor).toBeVisible();
     await expect(manage).toHaveAttribute('aria-current', 'page');
     expect(await dock.evaluate((node, original) => node === original, originalDock)).toBe(true);
