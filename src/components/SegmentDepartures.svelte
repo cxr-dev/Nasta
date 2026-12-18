@@ -613,7 +613,7 @@ let pages = $derived(getPages());
 
   {#if settings.design === 'viola'}
     <div class="home-board-heading">
-      <h1>{page.name}</h1>
+      <h1 class="page-title">{page.name}</h1>
       {#if onQuickAdd && page.segments.length > 0}
         <button type="button" class="home-quick-add" onclick={onQuickAdd}>{t.addSegment}</button>
       {/if}
@@ -1171,7 +1171,7 @@ let pages = $derived(getPages());
     .hero-page-tabs button.current { background: var(--accent-subtle); color: var(--text); border-color: var(--accent); }
     .header-actions { position: static; gap: 5px; }
     .home-board-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 54px; margin-top: 12px; }
-    .home-board-heading h1 { margin: 0; font-size: clamp(22px, 5.8vw, 29px); line-height: 1.15; font-weight: 700; letter-spacing: -.035em; overflow-wrap: anywhere; }
+    .home-board-heading .page-title { margin: 0; padding: 0; font-family: inherit; white-space: normal; overflow: visible; font-size: clamp(22px, 5.8vw, 29px); line-height: 1.15; font-weight: 700; letter-spacing: -.035em; overflow-wrap: anywhere; }
     .home-quick-add { min-height: 44px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 99px; padding: 0 13px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
     .header-icon-btn { width: 44px; height: 44px; margin: 0; border-radius: 50%; background: #fff2dd26; color: #fff4e7; }
     .sl-ticket-btn .sl-logo { filter: grayscale(1) brightness(0) invert(1); }
