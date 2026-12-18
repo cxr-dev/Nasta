@@ -269,36 +269,50 @@ test("uses the same compact attribution control on Nearby", async ({ page, conte
   await expect(attribution.locator(".maplibregl-ctrl-attrib-inner")).toBeVisible();
 });
 
-test("Nearby fullscreen covers the viewport and keeps the existing map", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page, context, baseURL }) => {
+test("Viola opens directly to a full-viewport map and preserves the canvas", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await context.grantPermissions(["geolocation"], { origin: new URL(baseURL!).origin });
-  await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
   await openApp(page, "viola");
-  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Nearby", exact: true }).click();
-  await page.getByRole("button", { name: "Enable location" }).click();
-
+  const dock = page.getByRole("navigation", { name: "Page navigation" });
+  await dock.getByRole("button", { name: "Map", exact: true }).click();
   const panel = page.locator(".nearby-panel");
-  const embeddedCanvas = panel.locator("canvas.maplibregl-canvas");
-  await expect(embeddedCanvas).toBeVisible();
-  const originalCanvas = await embeddedCanvas.elementHandle();
-  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
-
-  const fullscreen = page.getByRole("dialog", { name: "Map of nearby stops" });
-  const canvas = fullscreen.locator("canvas.maplibregl-canvas");
+  const map = panel.locator(".map-wrap.map-page");
+  const canvas = map.locator("canvas.maplibregl-canvas");
   await expect(canvas).toBeVisible();
   await expect.poll(() => canvas.evaluate(el => {
     const { x, y, width, height } = el.getBoundingClientRect();
-    const dialog = el.closest('[role="dialog"]');
-    return [x, y, width, height].map(Math.round).concat(
-      Number(dialog?.contains(document.elementFromPoint(innerWidth / 2, innerHeight - 42))),
-    );
-  })).toEqual([0, 0, 390, 844, 1]);
-  expect(await canvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+    return [x, y, width, height].map(Math.round);
+  })).toEqual([0, 0, 390, 844]);
+  const originalCanvas = await canvas.elementHandle();
+  await expect(dock).toBeInViewport();
+  await expect(panel.getByRole("searchbox", { name: "Search stops" })).toBeVisible();
+  await expect(panel.getByRole("dialog")).toHaveCount(0);
 
+  await map.getByRole("button", { name: "Show list" }).click();
+  await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
+  await expect(canvas).toBeHidden();
+  await panel.getByRole("button", { name: "Show map" }).click();
+  await expect(canvas).toBeVisible();
+  expect(await canvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+  await dock.getByRole("button", { name: "Departures", exact: true }).click();
+  await expect(canvas).not.toBeInViewport();
+  await dock.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(canvas).toBeVisible();
+  expect(await canvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+});
+
+test("Classic keeps optional fullscreen and restores the list on browser Back", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["geolocation"], { origin: new URL(baseURL!).origin });
+  await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
+  await openApp(page);
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("button", { name: "Enable location" }).click();
+  const panel = page.locator(".nearby-panel");
+  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Map of nearby stops" });
+  await expect(dialog.locator("canvas")).toBeVisible();
   await page.goBack();
-  await expect(fullscreen).toHaveCount(0);
-  await expect(embeddedCanvas).toBeVisible();
-  expect(await embeddedCanvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+  await expect(dialog).toHaveCount(0);
   await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
 });
 
@@ -339,24 +353,23 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
       await waitForFirstStop;
     }
     const rows = first ? [["99", 1, "Gärdet", 7]] : [
-      ["1", 1, "Frihamnen", 3], ["91", 1, "Hornstull", 5], ["1", 2, "Stora Essingen", 8],
+      ["1", 1, "Frihamnen", 3], ["91", 1, "Hornstull", 5], ["1", 2, "Stora Essingen", 8], ["1", 1, "Pendeltåg", 11, "TRAIN"],
     ];
-    await route.fulfill({ json: { departures: rows.map(([line, direction, destination, minutes]) => ({
-      line: { designation: line, transport_mode: "BUS" },
+    await route.fulfill({ json: { departures: rows.map(([line, direction, destination, minutes, mode = "BUS"]) => ({
+      line: { designation: line, transport_mode: mode },
       direction_code: direction, destination, display: `${minutes} min`,
       expected: new Date(Date.now() + Number(minutes) * 60_000).toISOString(),
     })) } }).catch(() => undefined); // A correctly cancelled request may already be gone.
   });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Nearby", exact: true }).click();
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Map", exact: true }).click();
   await page.getByRole("button", { name: "Enable location" }).click();
 
   const panel = page.locator(".nearby-panel");
   await expect(panel.locator(".station-card")).toHaveCount(2);
   await expect(panel.locator(".station-card").first()).not.toContainText("Loading");
-  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
-  const map = page.getByRole("dialog", { name: "Map of nearby stops" });
+  const map = panel.locator(".map-wrap.map-page");
   const drawer = map.getByRole("region", { name: "Departure panel" });
   const firstStop = map.locator(".nearby-stop-marker").and(map.getByRole("button", { name: "Kampementsbacken", exact: true }));
   const secondStop = map.locator(".nearby-stop-marker").and(map.getByRole("button", { name: "Östhammarsgatan", exact: true }));
@@ -374,12 +387,30 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
   } finally { respondToFirstStop(); }
   await expect(drawer.getByText("Gärdet", { exact: true })).toHaveCount(0);
 
-  await drawer.getByRole("button", { name: "Line 1", exact: true }).click();
+  const busLine = drawer.getByRole("button", { name: "Line 1 · Buses", exact: true });
+  const trainLine = drawer.getByRole("button", { name: "Line 1 · Trains", exact: true });
+  await expect(busLine.locator("svg")).toHaveCount(1);
+  await expect(trainLine.locator("svg")).toHaveCount(1);
+  await busLine.click();
   await expect(drawer.getByText("Frihamnen", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Stora Essingen", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Hornstull", { exact: true })).toHaveCount(0);
+  await expect(drawer.getByText("Pendeltåg", { exact: true })).toHaveCount(0);
+  await trainLine.click();
+  await expect(drawer.getByText("Pendeltåg", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Frihamnen", { exact: true })).toHaveCount(0);
   await drawer.getByRole("button", { name: "All lines" }).click();
   await expect(drawer.getByText("Hornstull", { exact: true })).toBeVisible();
+  const transport = drawer.getByRole("group", { name: "Filter by transport" });
+  await transport.getByRole("button", { name: "Buses" }).click();
+  await expect(drawer.getByText("Pendeltåg", { exact: true })).toHaveCount(0);
+  await busLine.click();
+  await expect(drawer.getByText("Frihamnen", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Stora Essingen", { exact: true })).toBeVisible();
+  await transport.getByRole("button", { name: "Trains" }).click();
+  await expect(drawer.getByText("Pendeltåg", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Frihamnen", { exact: true })).toHaveCount(0);
+  await transport.getByRole("button", { name: "All transport" }).click();
 
   await page.screenshot({ path: testInfo.outputPath("map-sheet.png") });
   const handle = drawer.locator(".grip");
@@ -405,12 +436,93 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
   await expect(drawer).toHaveAttribute("data-snap", "peek");
   await expect(map.locator("canvas")).toBeVisible();
 
-  await map.getByRole("button", { name: "Minimize map" }).click();
-  await expect(map).toHaveCount(0);
-  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
-  await expect(map).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(map).toHaveCount(0);
+  await map.getByRole("button", { name: "Show list" }).click();
+  await expect(map).toBeHidden();
   await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
+  await panel.getByRole("button", { name: "Show map" }).click();
+  await expect(map).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Östhammarsgatan" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("Nearby full-screen map includes metro and train beyond the twelve closest bus stops", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["geolocation"], { origin: new URL(baseURL!).origin });
+  await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
+  await openApp(page, "viola");
+  const stops = [
+    ...Array.from({ length: 12 }, (_, i) => ({
+      id: 70000 + i, name: "Bus " + i, lat: 59.331 + i * .00002, lon: 18.059, transport_modes: ["BUS"],
+    })),
+    // Like production /sites, rail site rows deliberately omit mode metadata.
+    { id: 9221, name: "Gärdet", lat: 59.333, lon: 18.058 },
+    { id: 9117, name: "Odenplan", lat: 59.333, lon: 18.065 },
+    { id: 9530, name: "Stockholms södra", lat: 59.333, lon: 18.067 },
+  ];
+  await page.route("**/v1/sites*", (route) => route.fulfill({ json: stops }));
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Map", exact: true }).click();
+  await page.getByRole("button", { name: "Enable location" }).click();
+  const panel = page.locator(".nearby-panel");
+  await expect(panel.locator(".station-card")).toHaveCount(12);
+  const map = panel.locator(".map-wrap.map-page");
+  await expect(map.locator('[data-mode="metro"][aria-label="Gärdet"]')).toHaveText("T");
+  await expect(map.locator('[data-mode="metro"][aria-label="Odenplan"] svg')).toHaveCount(1);
+  await expect(map.locator('[data-mode="train"][aria-label="Stockholms södra"] svg')).toHaveCount(1);
+});
+
+
+test("Map search works without location, keeps its canvas and remembers favorites", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page, "viola");
+  const stop = { id: "9091001000009221", name: "Gärdet", type: "stop", coord: [59.3484, 18.0980], parent: { name: "Stockholm" } };
+  await page.route("**/stop-finder?*", route => route.fulfill({ json: { locations: [stop] } }));
+  const dock = page.getByRole("navigation", { name: "Page navigation" });
+  await dock.getByRole("button", { name: "Map", exact: true }).click();
+  const map = page.locator(".map-wrap.map-page");
+  const canvas = map.locator("canvas.maplibregl-canvas");
+  await expect(canvas).toBeVisible();
+  const originalCanvas = await canvas.elementHandle();
+  const drawer = map.getByRole("region", { name: "Departure panel" });
+  const search = drawer.getByRole("searchbox", { name: "Search stops" });
+  await search.click();
+  await expect(search).toBeFocused();
+  // Exercise the same VisualViewport resize event emitted by an on-screen keyboard.
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, "height", { configurable: true, value: 520 });
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(async () => {
+    const rect = await drawer.boundingBox();
+    return Math.round(rect!.y + rect!.height);
+  }).toBeLessThanOrEqual(521);
+  await search.fill("Gärdet");
+  const result = drawer.getByRole("button", { name: /Gärdet Stockholm/ });
+  await expect(result).toBeVisible();
+  await result.click();
+  await expect(drawer.getByRole("heading", { name: "Gärdet", exact: true })).toBeVisible();
+  await expect(search).toHaveCount(0);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(window.visualViewport!, "height");
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  expect(await canvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
+  await expect(map.locator(".nearby-stop-marker").getByText("T", { exact: true })).toBeVisible();
+
+  await drawer.getByRole("button", { name: "Add Gärdet to favorites" }).click();
+  await drawer.getByRole("button", { name: "Search for a stop or station" }).click();
+  await expect(search).toBeFocused();
+  await expect(drawer.getByRole("heading", { name: "Favorites" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("map-search-favorites.png") });
+  await drawer.getByRole("button", { name: "Close search" }).click();
+  await expect(drawer.getByRole("heading", { name: "Gärdet", exact: true })).toBeVisible();
+
+  await page.reload();
+  await dock.getByRole("button", { name: "Map", exact: true }).click();
+  await search.click();
+  await expect(drawer.getByRole("heading", { name: "Favorites" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Remove Gärdet from favorites" }).click();
+  await expect(drawer.getByRole("heading", { name: "Recent stops" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Clear history" }).click();
+  await expect(drawer.getByRole("heading", { name: "Recent stops" })).toHaveCount(0);
+  await expect(drawer.getByRole("heading", { name: "Favorites" })).toHaveCount(0);
 });

@@ -155,10 +155,10 @@ test.describe('Viola location and touch controls', () => {
     for (let visit = 0; visit < 2; visit += 1) {
       if (visit) await page.reload();
       const dock = page.locator('.primary-dock');
-      await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
+      await dock.getByRole('button', { name: 'Map', exact: true }).tap();
       const surface = page.locator('.nearby-surface');
       await expect(surface.getByRole('button', { name: /Allow location|Enable location/i })).toHaveCount(0);
-      await expect(surface.locator('.station-card').filter({ hasText: 'T-Centralen' })).toBeVisible();
+      await expect(surface.locator('.map-wrap.map-page .nearby-stop-marker[aria-label="T-Centralen"]')).toBeVisible();
       await expect(surface.locator('.location-prompt')).toHaveCount(0);
       await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
       await page.locator('.page-slot .card-main').tap();
@@ -198,8 +198,8 @@ test.describe('Viola location and touch controls', () => {
 
       const dock = page.locator('.primary-dock');
       for (let visit = 0; visit < 3; visit += 1) {
-        await dock.getByRole('button', { name: 'Nearby', exact: true }).tap();
-        await expect(page.locator('.nearby-surface .location-prompt button')).toBeVisible();
+        await dock.getByRole('button', { name: 'Map', exact: true }).tap();
+        await expect(page.locator('.map-page-chrome button[aria-label]')).toBeVisible();
         await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
         await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toHaveAttribute('aria-current', 'page');
       }
@@ -288,8 +288,9 @@ test('keeps user and stop markers locked to one geographic frame', async ({ page
   const panDelta = { x: panned[0].x - fullscreen[0].x, y: panned[0].y - fullscreen[0].y };
   expect(Math.hypot(panDelta.x, panDelta.y)).toBeGreaterThan(20);
   for (let index = 1; index < panned.length; index += 1) {
-    expect(panned[index].x - fullscreen[index].x).toBeCloseTo(panDelta.x, 0);
-    expect(panned[index].y - fullscreen[index].y).toBeCloseTo(panDelta.y, 0);
+    // MapLibre projects and rounds each marker independently to a CSS pixel.
+    expect(Math.abs(panned[index].x - fullscreen[index].x - panDelta.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(panned[index].y - fullscreen[index].y - panDelta.y)).toBeLessThanOrEqual(1);
   }
   expectCoherentScale(fullscreen, panned, 1);
 

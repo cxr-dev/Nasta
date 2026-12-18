@@ -12,6 +12,19 @@ describe('nearby stop catalog', () => {
     expect(result[0]).toMatchObject({ id: 'sl:1080', name: 'Odenplan', coord: [59.343, 18.046], modes: ['metro', 'bus'], locationType: 'station' });
   });
 
+  it('identifies real SL sites even when the response has no transport modes', () => {
+    const results = parseCatalog([
+      { id: 9221, name: 'Gärdet', lat: 59.348, lon: 18.102 },
+      { id: 9117, name: 'Odenplan', lat: 59.343, lon: 18.049 },
+      { id: 999999, name: 'Future site', lat: 59.33, lon: 18.06 },
+    ]);
+    expect(results.map((site) => site.modes)).toEqual([
+      ['metro', 'bus'],
+      ['metro', 'train', 'bus'],
+      [],
+    ]);
+  });
+
   it('returns stops sorted by distance and bounded by the query', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
       { id: 1, name: 'Near', lat: 59.33, lon: 18.06 },

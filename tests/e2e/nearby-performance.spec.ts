@@ -52,7 +52,7 @@ test('@mobile-core @mobile-smoke keeps Nearby ready across fast round trips', as
   await page.clock.runFor(200);
   await expect(page.locator('.deck-moving')).toHaveCount(0);
   await expect(nearby).not.toHaveAttribute('aria-hidden', 'true');
-  await expect(nearby.locator('.station-card').first()).toBeVisible();
+  await expect(nearby.locator('.map-wrap.map-page')).toBeVisible();
   const nearbyCanvas = await nearby.locator('canvas').elementHandle();
 
   await page.locator('.primary-dock button').first().click();
@@ -66,14 +66,14 @@ test('@mobile-core @mobile-smoke keeps Nearby ready across fast round trips', as
   await page.locator('.primary-dock button').nth(1).click();
   await page.clock.runFor(200);
   await expect(page.locator('.deck-moving')).toHaveCount(0);
-  await expect(nearby.locator('.station-card').first()).toBeVisible();
+  await expect(nearby.locator('.map-wrap.map-page')).toBeVisible();
   expect(await nearby.locator('canvas').evaluate((element, retained) => element === retained, nearbyCanvas)).toBe(true);
 
   // Fresh transit requests must still work after ownership returns to Nearby.
   const searchRequest = page.waitForRequest((request) => request.url().includes('name_sf=Central'));
-  await nearby.getByRole('textbox', { name: 'Search stops' }).fill('Central');
+  await nearby.getByRole('searchbox', { name: 'Search stops' }).fill('Central');
   await page.clock.runFor(250);
   await searchRequest;
-  await expect(nearby.locator('.station-card')).toHaveCount(0);
+  await expect(nearby.locator('.map-drawer .stop-rows > li')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

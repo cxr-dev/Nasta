@@ -13,7 +13,7 @@ import type {
   DepartureDataSource,
 } from "./types.js";
 import { SL_PRODUCT_TO_MODE } from "../types/transit.js";
-import { getNearbyStops as getNearbySlStops } from "../services/nearbyStops";
+import { getCatalogStopModes, getNearbyStops as getNearbySlStops } from "../services/nearbyStops";
 import {
   searchSites as slSearchSites,
   getDepartures as slGetDepartures,
@@ -165,10 +165,10 @@ function toSearchResults(
     id: toStopEntityId(r.siteId),
     name: r.name,
     coord: r.lat != null && r.lon != null ? [r.lat, r.lon] : undefined,
-    modes: (r.productClasses ?? []).flatMap((pc) => {
+    modes: [...new Set([...(r.productClasses ?? []).flatMap((pc) => {
       const m = SL_PRODUCT_TO_MODE[pc];
       return m ? [m] : [];
-    }),
+    }), ...getCatalogStopModes(r.siteId)])],
     relevance: normalizeMatchQuality(r.matchQuality),
     locationType: r.type === "station" ? "station" : "stop",
     locality: r.locality,

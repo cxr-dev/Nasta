@@ -18,6 +18,7 @@
     featured = false,
     departure,
     subsequent,
+    compact = false,
     hasDeparture,
     primaryDepartureText,
     siteDevs,
@@ -53,6 +54,7 @@
     featured?: boolean;
     departure: Departure | undefined;
     subsequent: string | null;
+    compact?: boolean;
     hasDeparture: boolean;
     status?: DepartureStatus;
     onRetry?: () => void;
@@ -209,14 +211,23 @@
   }
 </script>
 
+{#snippet weatherIndicator()}
+  {#if weatherIconSvg}
+    <svg viewBox="0 0 24 24" fill="none" class="weather-indicator" aria-label={weatherSymbol === 'rain' ? 'Rain' : weatherSymbol === 'snow' ? 'Snow' : 'Thunder'}>
+      <g>{@html weatherIconSvg}</g>
+    </svg>
+  {/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="departure-card"
+  class:compact
   data-segment-id={segmentId}
   class:expanded={isExpanded}
   class:has-disruption={siteDevs.length > 0}
   class:featured
-  style="background: {cardBg}"
+  style:background={compact ? undefined : cardBg}
   data-testid="segment-row"
   role="group"
   use:longPress={{ onLongPress: (event) => {
@@ -229,9 +240,14 @@
   oncontextmenu={handleContextMenu}
   onkeydown={handleContextKey}
 >
-  {#if groupingMode === 'station'}
+  {#if compact || groupingMode === 'station'}
     <StationDepartureCard
       destination={stopLabel(segment.direction?.destination)}
+      {compact}
+      origin={compact && groupingMode !== 'station' ? stopLabel(segment.fromStop.name) : ''}
+      followingLabel={t.followingDepartures}
+      sleepingLabel={t.sleeping}
+      weather={compact && groupingMode !== 'station' && weatherIconSvg ? weatherIndicator : undefined}
       {featured}
       line={segment.line}
       transportType={segment.transportType}
@@ -294,11 +310,7 @@
         {:else}
           <span class="em-dash">—</span>
         {/if}
-        {#if weatherIconSvg}
-          <svg viewBox="0 0 24 24" fill="none" class="weather-indicator" aria-label={weatherSymbol === 'rain' ? 'Rain' : weatherSymbol === 'snow' ? 'Snow' : 'Thunder'}>
-            <g>{@html weatherIconSvg}</g>
-          </svg>
-        {/if}
+        {@render weatherIndicator()}
       </div>
   </button>
   {/if}
@@ -444,6 +456,15 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
+  .departure-card.compact {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .departure-card.compact.expanded {
+    background: var(--surface);
+  }
+  .departure-card.compact:focus-within { outline-offset: -2px; }
   .departure-card.featured { border-color: var(--departure-ticket, #FA531D); background: radial-gradient(circle at 0 78%, var(--bg) 0 8px, transparent 8.5px), radial-gradient(circle at 100% 78%, var(--bg) 0 8px, transparent 8.5px), var(--departure-ticket, #FA531D) !important; color: var(--departure-ticket-text, #301006); box-shadow: 0 8px 20px var(--shadow-tint); }
   .departure-card.featured .card-main, .departure-card.featured .from-stop, .departure-card.featured .countdown, .departure-card.featured .route-number, .departure-card.featured .to-dest, .departure-card.featured .clock-times, .departure-card.featured .urgency-label, .departure-card.featured .em-dash { color: var(--departure-ticket-text, #301006); }
   .departure-card.featured .icon-badge { background: rgba(255,248,238,.72) !important; color: #9f351b; }

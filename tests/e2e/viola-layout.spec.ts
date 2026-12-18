@@ -44,7 +44,7 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/Nasta/');
   const home = page.locator('.home-nearby');
-  const savedHeading = page.getByRole('heading', { name: 'Saved departures', exact: true });
+  const savedHeading = page.getByRole('heading', { name: 'Arbete', exact: true });
   await expect(savedHeading).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved journeys', exact: true })).toHaveCount(0);
   expect(await savedHeading.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(await home.evaluate(el => el.getBoundingClientRect().top));
@@ -64,13 +64,13 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
     const { root } = await cdp.send('DOM.getDocument');
-    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.content-section-heading h2' });
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.home-board-heading h1' });
     const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
     expect(fonts.length).toBeGreaterThan(0);
     expect(fonts.every(font => font.isCustomFont && font.familyName.startsWith('DM Sans'))).toBe(true);
     await cdp.detach();
   }
-  await expect(page.getByRole('heading', { name: 'Saved departures', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Saved departures', exact: true })).toBeVisible();
   const homeCanvas = await home.locator('canvas').elementHandle();
   await home.getByRole('button', { name: 'Expand map fullscreen' }).click();
   const mapDialog = page.getByRole('dialog', { name: 'Around Rådhuset' });
@@ -99,7 +99,7 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
   await expect(home.locator('.home-nearby-ticket')).toContainText('9 min');
 
   await home.getByRole('button', { name: 'Browse stops', exact: true }).click();
-  const nearbySearch = page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' });
+  const nearbySearch = page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' });
   await expect(nearbySearch).toBeInViewport();
   await page.locator('.primary-dock button').first().click();
   await expect(home.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
@@ -149,7 +149,7 @@ test('Viola separates saved departures from map exploration', { tag: ['@mobile-c
     await home.getByRole('button', { name: 'Browse stops', exact: true }).click();
     await expect(nearbySearch).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath(`viola-browse-dark-${width}.png`) });
-    await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
+    await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Departures', exact: true }).click();
     await expect(home.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -171,18 +171,20 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   const editorDock = dock;
   await expect(editorDock).toBeInViewport();
   await expect(editorDock.getByRole('button', { name: 'Manage pages' })).toHaveAttribute('aria-current', 'page');
-  await editorDock.getByRole('button', { name: 'Nearby', exact: true }).click();
+  await editorDock.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(editor).toBeHidden();
-  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
 
   await manage.click();
   await expect(editor).toBeVisible();
   await editorDock.getByRole('button', { name: 'Departures', exact: true }).click();
   await expect(editor).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Saved departures', exact: true })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Arbete', exact: true })).toBeInViewport();
 
   await manage.click();
   await editorDock.getByRole('button', { name: 'Manage pages' }).click();
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Close editor' }).click();
   await expect(editor).toBeHidden();
 });
 
@@ -213,7 +215,7 @@ test('Viola opens Manage pages without fading or swapping surfaces on mobile', {
     expect(await editor.evaluate((element, original) => element === original, dialog)).toBe(true);
     expect(await editorDock.boundingBox()).toEqual(dockPosition);
 
-    await editorDock.getByRole('button', { name: 'Manage pages' }).click();
+    await editor.getByRole('button', { name: 'Close editor' }).click();
     await expect(editor).toBeHidden();
     await manage.click();
     await expect(editor).toHaveCSS('transform', 'none');
@@ -227,8 +229,9 @@ test('Viola Manage pages shares the Nearby header and its transit tools', { tag:
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/Nasta/');
   const dock = page.getByRole('navigation', { name: 'Page navigation' });
-  await dock.getByRole('button', { name: 'Nearby', exact: true }).click();
-  const nearbyHeader = page.locator('.nearby-panel header');
+  await dock.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.getByRole('button', { name: 'Show list', exact: true }).click();
+  const nearbyHeader = page.locator('.nearby-list-screen header');
   await expect(nearbyHeader.getByRole('button', { name: 'SL map' })).toBeVisible();
   const nearbyPhoto = await nearbyHeader.evaluate(element => getComputedStyle(element).backgroundImage);
   expect(nearbyPhoto).toContain('radhuset');
@@ -278,7 +281,8 @@ test('Browse stops handles departures sharing a line, direction and minute', { t
   await expect(page.locator('.home-nearby .nearby-map')).toHaveAttribute('aria-busy', 'false');
   await page.getByRole('button', { name: 'Browse stops', exact: true }).click();
   await expect(page.locator('.deck-moving')).toHaveCount(0);
-  await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
+  await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Show list', exact: true }).click();
   const station = page.locator('.nearby-panel .station-card').first();
   await expect(station.locator('.departure-preview')).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath('browse-stops-coincident-departures.png') });
@@ -293,4 +297,79 @@ test('Browse stops handles departures sharing a line, direction and minute', { t
   await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
   await expect(page.getByRole('button', { name: 'Browse stops', exact: true })).toBeInViewport();
   expect(errors).toEqual([]);
+});
+
+test('Viola home fits three departures above the dock and has one editor entry', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/Nasta/');
+  await page.evaluate(() => {
+    const pages = JSON.parse(localStorage.getItem('nasta_routes')!);
+    const example = pages[0].segments[0];
+    pages[0].name = 'Mina avgångar';
+    pages[0].segments = Array.from({ length: 5 }, (_, i) => ({
+      ...example, id: `compact-${i}`,
+      fromStop: { ...example.fromStop, siteId: String(100 + i), name: ['Rådhuset', 'T-Centralen', 'Fridhemsplan', 'Kungsträdgården', 'Sundbybergs centrum'][i] },
+    }));
+    localStorage.setItem('nasta_routes', JSON.stringify(pages));
+    localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', theme: 'dark', language: 'en', groupingMode: 'station' }));
+  });
+  await page.reload();
+  const home = page.locator('.page-slot:not(.page-slot-preview) .departures-view');
+  const dock = page.getByRole('navigation', { name: 'Page navigation' });
+  const rows = home.locator('.content-section .departure-card.compact');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first().locator('.station-clock-times')).toContainText('Then');
+  await expect(home.getByRole('heading', { name: 'Mina avgångar' })).toBeVisible();
+  await expect(home.getByRole('group', { name: 'Saved views' })).toHaveCount(0);
+  await expect(home.locator('.section-count')).toHaveCount(0);
+  await expect(home.locator('.content-section-heading')).toHaveClass(/section-heading-sr-only/);
+  await expect(dock).toContainText('Departures');
+  await expect(dock).toContainText('Map');
+  await expect(dock).toContainText('Pages');
+  const controls = home.locator('.hero-tools');
+  await controls.locator('summary').click();
+  await expect(controls.getByRole('button', { name: 'Open SL tickets' })).toBeVisible();
+  await expect(controls.getByRole('button', { name: 'SL network map' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toHaveCount(1);
+  await home.getByRole('heading', { name: 'Mina avgångar' }).click();
+  await expect(controls).not.toHaveAttribute('open', '');
+  const bounds = await dock.boundingBox();
+  for (const row of await rows.all().then(all => all.slice(0, 3))) {
+    const rect = await row.boundingBox();
+    expect(rect!.y + rect!.height).toBeLessThan(bounds!.y);
+  }
+  expect(await page.locator('.scroll-container').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(bounds!.y);
+  const followup = rows.first().locator('.station-clock-times');
+  for (const theme of ['dark', 'light', 'dark']) {
+    const currentTheme = await page.locator('html').getAttribute('data-theme');
+    if (currentTheme !== theme) {
+      await page.evaluate((theme) => {
+        const settings = JSON.parse(localStorage.getItem('nasta_settings')!);
+        localStorage.setItem('nasta_settings', JSON.stringify({ ...settings, theme }));
+      }, theme);
+      await page.reload();
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(followup).toContainText('Then');
+    const colors = await followup.evaluate((el) => {
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const hex = (color: string) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        return '#' + Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3).map(channel => channel.toString(16).padStart(2, '0')).join('');
+      };
+      return { fg: hex(getComputedStyle(el).color), bg: hex(getComputedStyle(document.querySelector('.scroll-container')!).backgroundColor) };
+    });
+    expect(wcagContrast(colors.fg, colors.bg)).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.screenshot({ path: testInfo.outputPath('compact-home-dark.png') });
+  const add = home.getByRole('button', { name: '+ Add', exact: true });
+  await expect(add).toHaveCount(1);
+  await add.click();
+  await expect(page.locator('.quick-add-drawer')).toBeVisible();
+  await page.getByRole('button', { name: 'Close add form' }).click();
+  await expect(page.locator('.quick-add-drawer')).toBeHidden();
+  await dock.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.locator('.nearby-panel')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toHaveCount(1);
 });

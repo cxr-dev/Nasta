@@ -61,7 +61,7 @@ test.describe('theme preferences', () => {
     await expect(root).toHaveAttribute('data-design', 'viola');
     await expect(root).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Close settings' }).click();
-    await expect(activePage.locator('h1')).toContainText('at your pace.');
+    await expect(activePage.locator('h1')).toHaveText('Arbete');
     await expect(page.locator('.primary-dock')).toBeVisible();
     await page.reload();
     await expect(root).toHaveAttribute('data-design', 'viola');
@@ -86,10 +86,10 @@ test.describe('theme preferences', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await page.locator('.primary-dock').getByRole('button', { name: 'Nearby' }).click();
+    await page.locator('.primary-dock').getByRole('button', { name: 'Map', exact: true }).click();
     await expect(page.locator('.nearby-surface')).toBeVisible();
     await page.locator('.primary-dock').getByRole('button', { name: 'Departures' }).click();
-    await expect(page.locator('.page-slot:not([aria-hidden="true"]) h1')).toContainText('Stockholm');
+    await expect(page.locator('.page-slot:not([aria-hidden="true"]) h1')).toHaveText('Arbete');
     await page.locator('.primary-dock').getByRole('button', { name: 'Manage pages' }).click();
     await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
   });

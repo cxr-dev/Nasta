@@ -258,13 +258,19 @@
   }
 </script>
 
+{#snippet photoCredit()}
+  {#if settings.design === 'viola'}
+    <a class="settings-photo-credit" href="https://commons.wikimedia.org/wiki/File:R%C3%A5dhuset_metro_station_in_August_2019.jpg" target="_blank" rel="noopener">Frank Schulenburg · CC BY-SA 4.0</a>
+  {/if}
+{/snippet}
+
 <Sheet
   isOpen={isOpen}
   onClose={onClose}
   title={t.settings}
   closeAriaLabel={t.closeSettings}
   overlayClass="settings-overlay"
-  sheetClass="settings-sheet"
+  sheetClass={settings.design === 'viola' ? 'settings-sheet viola-settings' : 'settings-sheet'}
 >
     <div class="tab-bar" role="tablist" aria-label={t.settings}>
       <button type="button" role="tab" class="tab" class:active={activeEditorTab === 'features'} aria-selected={activeEditorTab === 'features'} onclick={() => activeEditorTab = 'features'}>{t.tabFeatures}</button>
@@ -711,6 +717,7 @@
             </section>
           {/if}
         </div>
+        {@render photoCredit()}
       </div>
 
     {:else if activeEditorTab === 'theme'}
@@ -762,11 +769,70 @@
             </button>
           {/each}
         </div>
+        {@render photoCredit()}
       </div>
     {/if}
 </Sheet>
 
 <style>
+  :global(.viola-settings .sheet-header) {
+    background: linear-gradient(#2b170bc9, #2b170bc9), url('../assets/radhuset.webp') center 43%/cover;
+  }
+
+  :global(.viola-settings .sheet-title) {
+    color: #fff4e7;
+    font-size: clamp(22px, 5.8vw, 29px);
+    font-weight: 700;
+    letter-spacing: -.035em;
+  }
+
+  :global(.viola-settings .sheet-header .surface-control) {
+    border-radius: 50%;
+    background: #351e14;
+    color: #fff4e7;
+  }
+
+  :global(.viola-settings .sheet-header .surface-control:focus-visible) { outline-color: #fff4e7; }
+
+  :global(.viola-settings) .tab-bar {
+    gap: 4px;
+    margin: 12px 16px 0;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+  }
+
+  :global(.viola-settings) .tab {
+    min-height: 44px;
+    padding: 8px;
+    border-radius: 999px;
+    color: var(--text-secondary);
+  }
+
+  :global(.viola-settings) .tab.active { background: var(--accent-subtle); color: var(--text); }
+  :global(.viola-settings) .tab::after { display: none; }
+
+  :global(.viola-settings) .feature-group {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+
+  :global(.viola-settings) .feature-group + .feature-group { margin-top: 10px; }
+  :global(.viola-settings) .feature-icon { color: var(--accent); }
+  :global(.viola-settings) :is(.toggle-desc, .group-title) { color: var(--text-secondary); }
+  :global(.viola-settings) .toggle-row { min-height: 44px; }
+  :global(.viola-settings) .toggle-btn::before { content: ''; position: absolute; inset: -9px 0; }
+
+  .settings-photo-credit {
+    display: block;
+    margin-top: 16px;
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+
   /* Tab Bar */
   .tab-bar {
     display: flex;
