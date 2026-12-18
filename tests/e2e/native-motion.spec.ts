@@ -131,12 +131,12 @@ test.describe('native motion regressions', () => {
       await emitTouch(page, selector, 'touchend', to, 90);
     }
     await nearby.tap();
-    await expect(page.locator('.map-page-chrome h1')).toBeVisible();
+    await expect(page.locator('.map-page-chrome')).toBeVisible();
 
     await swipe('.map-page .nearby-map', 300, 85);
     await expect(editor).toBeHidden();
     await expect(nearby).toHaveAttribute('aria-current', 'page');
-    await swipe('.map-page-chrome h1', 300, 85);
+    await swipe('.map-page-chrome', 300, 85);
     await expect(editor).toBeVisible();
     await expect(manage).toHaveAttribute('aria-current', 'page');
     expect(await dock.evaluate((node, original) => node === original, originalDock)).toBe(true);

@@ -287,10 +287,23 @@ test("Viola opens directly to a full-viewport map and preserves the canvas", { t
   await expect(panel.getByRole("searchbox", { name: "Search stops" })).toBeVisible();
   await expect(panel.getByRole("dialog")).toHaveCount(0);
 
-  await map.getByRole("button", { name: "Show list" }).click();
+  const toggle = panel.getByRole("button", { name: "Show list" });
+  const button = await toggle.elementHandle();
+  const bounds = await toggle.boundingBox();
+  const accessibleHeading = panel.getByRole("heading", { name: "Map", exact: true });
+  await expect(accessibleHeading).toHaveClass(/sr-only/);
+  await toggle.focus();
+  await toggle.press("Enter");
   await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
   await expect(canvas).toBeHidden();
-  await panel.getByRole("button", { name: "Show map" }).click();
+  const showMap = panel.getByRole("button", { name: "Show map" });
+  await expect(showMap).toBeFocused();
+  expect(await showMap.boundingBox()).toEqual(bounds);
+  expect(await showMap.evaluate((element, originalButton) => element === originalButton, button)).toBe(true);
+  await expect(toggle).toHaveCount(0);
+  await showMap.press("Enter");
+  await expect(toggle).toBeFocused();
+  expect(await toggle.boundingBox()).toEqual(bounds);
   await expect(canvas).toBeVisible();
   expect(await canvas.evaluate((el, original) => el === original, originalCanvas)).toBe(true);
   await dock.getByRole("button", { name: "Departures", exact: true }).click();
@@ -436,7 +449,7 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
   await expect(drawer).toHaveAttribute("data-snap", "peek");
   await expect(map.locator("canvas")).toBeVisible();
 
-  await map.getByRole("button", { name: "Show list" }).click();
+  await panel.getByRole("button", { name: "Show list" }).click();
   await expect(map).toBeHidden();
   await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
   await panel.getByRole("button", { name: "Show map" }).click();

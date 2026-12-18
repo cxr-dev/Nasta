@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import type { DepartureFetchDiagnostics, TransitDeparture, TransitStopSearchResult } from '../providers/types';
   import { transitService } from '../providers/init';
   import {
@@ -116,8 +116,6 @@
   let utilityActive = $state(false);
   let nearbyMapFullscreen = $state(false);
   let showNearbyList = $state(false);
-  let listEntryButton = $state<HTMLButtonElement>();
-  let mapEntryButton = $state<HTMLButtonElement>();
   let mapStop = $state<TransitStopSearchResult | null>(null);
   let mapFocus = $state<{ coord: [number, number]; revealOnly: boolean; maxVisibleFraction: number } | null>(null);
   let mapResetToken = $state(0);
@@ -186,12 +184,6 @@
     openMapRequest;
     showNearbyList = false;
   });
-
-  async function switchNearbyList(list: boolean) {
-    showNearbyList = list;
-    await tick();
-    (list ? mapEntryButton : listEntryButton)?.focus({ preventScroll: true });
-  }
 
   function useMapPosition() {
     if (locationEnabled && location.position) {
@@ -596,17 +588,6 @@
         {/snippet}
       </svelte:boundary>
       {#if mapPage}
-        <header class="map-page-chrome">
-          <h1>{t.mapTab}</h1>
-          <div class="map-page-actions">
-            <button type="button" class="map-tool list-toggle" bind:this={listEntryButton} onclick={() => void switchNearbyList(true)}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" stroke-linecap="round"/></svg>{t.mapShowList}
-            </button>
-            <button type="button" class="map-tool" aria-label={positionLabel} title={positionLabel} onclick={useMapPosition} disabled={location.isLoading}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
-            </button>
-          </div>
-        </header>
         {#if locationActionMessage}<p class="map-location-message" role="status">{locationActionMessage}</p>{/if}
       {:else if state.fullscreen}
         <div class="nearby-map-tools">
@@ -645,6 +626,19 @@
     {/snippet}
 
     {#if mapPage}
+      <div class="map-page-chrome">
+        {#if !showNearbyList}<h1 class="sr-only">{t.mapTab}</h1>{/if}
+        <button type="button" class="map-tool list-toggle" onclick={() => { showNearbyList = !showNearbyList; }}>
+          {#if showNearbyList}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" stroke-linejoin="round"/></svg>{t.mapShowMap}
+          {:else}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" stroke-linecap="round"/></svg>{t.mapShowList}
+          {/if}
+        </button>
+        <button type="button" class="map-tool map-position" hidden={showNearbyList} aria-label={positionLabel} title={positionLabel} onclick={useMapPosition} disabled={location.isLoading}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
       {@render nearbyMapContent({ fullscreen: true, open: () => {}, close: () => {} })}
     {/if}
 
@@ -657,14 +651,9 @@
         {onEditToggle}
         {onOpenSettings}
         viola={mapPage}
+        mapList={mapPage}
       />
-      {#if mapPage}
-        <div class="list-mode-switch">
-          <button type="button" class="map-tool list-toggle" bind:this={mapEntryButton} onclick={() => void switchNearbyList(false)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" stroke-linejoin="round"/></svg>{t.mapShowMap}
-          </button>
-        </div>
-      {:else if (hasLocation && locationEnabled) || nearbyMapFullscreen}
+      {#if !mapPage && ((hasLocation && locationEnabled) || nearbyMapFullscreen)}
         <NearbyMapViewport
           label={t.nearbyMap}
           enabled={!preview && view === 'nearby' && hasLocation && locationEnabled}
@@ -725,17 +714,13 @@
   .map-page-chrome {
     position: absolute;
     top: 0; right: 0; left: 0; z-index: 6;
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: calc(12px + var(--map-control-safe-top)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
-    pointer-events: none;
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   }
-  .map-wrap.map-page:has(:global(.map-drawer.searching)) .map-page-chrome { visibility: hidden; }
-  .map-page-chrome h1, .map-page-actions { pointer-events: auto; }
-  .map-page-chrome h1 { margin: 0; padding: 8px 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 15px; line-height: 1.3; }
-  .map-page-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
-  .map-tool.list-toggle { display: inline-flex; gap: 7px; align-items: center; justify-content: center; width: auto; min-width: 44px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; }
+  .nearby-panel:has(.map-wrap:not([hidden]) :global(.map-drawer.searching)) .map-page-chrome { visibility: hidden; }
+  .map-tool.list-toggle { display: inline-flex; gap: 7px; align-items: center; justify-content: center; width: 116px; padding: 0 8px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; }
   .map-tool.list-toggle svg { width: 18px; height: 18px; }
-  .list-mode-switch { display: flex; justify-content: flex-end; padding: 8px 16px 0; }
+  .map-position[hidden] { display: grid; visibility: hidden; }
   .map-location-message { position: absolute; z-index: 5; top: calc(64px + var(--map-control-safe-top)); right: 12px; max-width: min(250px, calc(100% - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 13px; }
   .map-page.nearby-map-fullscreen :global(.maplibregl-ctrl-bottom-right) { top: calc(62px + var(--map-control-safe-top)); }
   .map-wrap.map-page :global(.nearby-user-marker-label) { display: none; }

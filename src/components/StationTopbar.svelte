@@ -4,7 +4,7 @@
   import { getT } from '../stores/localeStore.svelte';
   import { openSlTickets } from '../lib/openSlTickets';
 
-  let { title, titleId, backLabel, onBack, onNetworkMap, onOpenSettings, onEditToggle, viola = false }: {
+  let { title, titleId, backLabel, onBack, onNetworkMap, onOpenSettings, onEditToggle, viola = false, mapList = false }: {
     title: string;
     titleId?: string;
     backLabel: string;
@@ -13,12 +13,13 @@
     onOpenSettings?: () => void;
     onEditToggle?: () => void;
     viola?: boolean;
+    mapList?: boolean;
   } = $props();
 
   let t = $derived(getT());
 </script>
 
-<header class="nearby-topbar" class:viola class:editor={titleId !== undefined} style:--station-photo={viola ? `url("${stationPhoto}")` : undefined}>
+<header class="nearby-topbar" class:viola class:map-list={mapList} class:editor={titleId !== undefined} style:--station-photo={viola ? `url("${stationPhoto}")` : undefined}>
   <button type="button" class="icon-button" data-surface-control onclick={onBack} aria-label={backLabel}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
@@ -71,4 +72,9 @@
   .viola .header-actions { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
   .viola .header-icon-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px; margin: 0; border: 1px solid rgba(255,248,238,.25); border-radius: 50%; background: #30271F; color: #fff8ee; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, transform .12s ease; }
   @media (max-width: 360px) { .nearby-topbar.viola { flex-wrap: wrap; gap: 8px; }.viola .topbar-copy { order: 3; flex: 0 0 calc(100% - 56px); margin-left: 56px; }.viola .header-actions { order: 2; margin-left: auto; } }
+  .nearby-topbar.viola.map-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px auto; align-items: center; gap: 5px 8px; padding-top: calc(12px + env(safe-area-inset-top)); }
+  .viola.map-list .icon-button { grid-area: 1 / 1; }
+  .viola.map-list .topbar-copy { grid-area: 2 / 1; margin: 0; }
+  .viola.map-list .header-actions { grid-area: 2 / 2; margin: 0; }
+  .viola.map-list .photo-credit { left: 16px; }
 </style>
