@@ -399,7 +399,7 @@
   .map-drawer[data-snap="half"] { --snap-height: var(--sheet-half); }
   .map-drawer[data-snap="full"] { --snap-height: var(--sheet-full); }
   .map-drawer.map-page {
-    --dock-inset: calc(var(--dock-offset, 88px) + env(safe-area-inset-bottom, 0px));
+    --dock-inset: var(--dock-content-inset);
     --sheet-bottom-padding: 7px;
     border-bottom: 1px solid var(--border);
     border-radius: 24px;
