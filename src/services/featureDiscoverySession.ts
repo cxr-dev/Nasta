@@ -1,4 +1,5 @@
 import { fetchNearbyEvents, type EventItem } from './eventService';
+import { WINE_COCKTAIL_RADIUS } from '../data/stockholmDrinkVenues';
 import { fetchNearbyVenues, type Venue } from './venueService';
 
 export type FeatureDiscoveryMode = 'beer' | 'wineCocktail' | 'events';
@@ -49,7 +50,7 @@ async function loadUncached(query: FeatureDiscoveryQuery): Promise<Venue[] | Eve
     return fetchNearbyEvents(query.lat, query.lon, FEATURE_DISCOVERY_EVENT_RADIUS);
   }
   const types: Array<'beer' | 'wine' | 'cocktail'> = query.mode === 'beer' ? ['beer'] : ['wine', 'cocktail'];
-  return fetchNearbyVenues(query.lat, query.lon, FEATURE_DISCOVERY_VENUE_RADIUS, types);
+  return fetchNearbyVenues(query.lat, query.lon, query.mode === 'beer' ? FEATURE_DISCOVERY_VENUE_RADIUS : WINE_COCKTAIL_RADIUS, types);
 }
 
 export function peekFeatureDiscovery<M extends FeatureDiscoveryMode>(

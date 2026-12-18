@@ -58,7 +58,7 @@ describe('featureDiscoverySession', () => {
 
     await prefetchFeatureDiscovery(query);
 
-    expect(fetchNearbyVenuesMock).toHaveBeenCalledWith(59.33, 18.06, 1200, ['wine', 'cocktail']);
+    expect(fetchNearbyVenuesMock).toHaveBeenCalledWith(59.33, 18.06, 3000, ['wine', 'cocktail']);
     expect(peekFeatureDiscovery(query)).toEqual(venues);
   });
 
