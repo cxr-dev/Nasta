@@ -30,7 +30,10 @@ function queryKey({ lat, lon, mode }: FeatureDiscoveryQuery): string {
   return `${lat.toFixed(4)}:${lon.toFixed(4)}:${mode}`;
 }
 
-function ttlFor(mode: FeatureDiscoveryMode): number {
+function ttlFor(mode: FeatureDiscoveryMode, items: Venue[] | EventItem[]): number {
+  if (mode === 'wineCocktail' && !(items as Venue[]).some(item => item.source === 'overpass')) {
+    return 5 * 60 * 1000;
+  }
   return mode === 'events' ? EVENT_TTL : VENUE_TTL;
 }
 
@@ -74,7 +77,7 @@ export function loadFeatureDiscovery(
 
   const request = loadUncached(query)
     .then((items) => {
-      resultCache.set(key, { expires: Date.now() + ttlFor(query.mode), items });
+      resultCache.set(key, { expires: Date.now() + ttlFor(query.mode, items), items });
       return items;
     })
     .finally(() => {

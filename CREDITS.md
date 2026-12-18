@@ -73,3 +73,6 @@ Afterwork mood images and event editorial images are locally hosted under the [U
 Venue categories and addresses are maintained from the venue links in
 `src/data/stockholmDrinkVenues.ts`. Address points and live place data:
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+
+Live wine and cocktail search uses [Private.coffee's Overpass instance](https://overpass.private.coffee/), with the original Overpass instance as a fallback. Both query OpenStreetMap data.
+The regional offline index is generated from [BBBike's Stockholm OSM extract](https://download.bbbike.org/osm/bbbike/Stockholm/) under the ODbL. To refresh it, see `scripts/generate-stockholm-drinks.py`. The existing Sunday Pages build refreshes the index when the extract is available.

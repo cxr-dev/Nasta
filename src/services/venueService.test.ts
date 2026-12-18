@@ -219,12 +219,55 @@ describe("wine and cocktail resilience", () => {
   it("does not mistake a 200 with a runtime error for an empty success or cache the error", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ elements: [], remark: "runtime error: timed out" }))
+      .mockResolvedValueOnce(new Response("", { status: 502 }))
       .mockResolvedValueOnce(Response.json({ elements: [] }));
     vi.stubGlobal("fetch", fetchMock);
     const fetchNearbyVenues = await loadVenueService();
     await expect(fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"])).rejects.toThrow("venue query failed");
     await expect(fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"])).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/^https:\/\/overpass\.private\.coffee\/api\/interpreter\?/);
+    expect(fetchMock.mock.calls[1][0]).toMatch(/^https:\/\/overpass-api.de\//);
+  });
+
+  it("queries a cold station without guide data and falls back on a primary failure", async () => {
+    localStorage.setItem("nasta_venues_v3:60-16-3000-cocktail,wine", JSON.stringify({
+      expires: Date.now() + 50000, value: [],
+    }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("<html>Unavailable</html>"))
+      .mockResolvedValueOnce(Response.json({ elements: [
+        { type: "node", id: 725, lat: 60, lon: 16, tags: { name: "Live wine bar", amenity: "bar", bar: "wine" } },
+      ] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const fetchNearbyVenues = await loadVenueService();
+    const venues = await fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"]);
+    expect(venues.map(v => [v.name, v.source])).toEqual([["Live wine bar", "overpass"]]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not treat an outdated API mirror as fresher than the regional index", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({
+      osm3s: { timestamp_osm_base: "2020-01-01T00:00:00Z" }, elements: [],
+    })).mockResolvedValueOnce(new Response("", { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const fetchNearbyVenues = await loadVenueService();
+    const venues = await fetchNearbyVenues(59.332938, 17.980624, 3000, ["wine", "cocktail"]);
+    expect(venues.some(v => v.name === "Kungsholmens Vinbar" && v.source === "osm-stockholm-index")).toBe(true);
+    expect(venues.some(v => v.source === "stockholm-guide")).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not start a fallback after the user leaves the station", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn(async () => {
+      controller.abort();
+      return new Response("", { status: 503 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const fetchNearbyVenues = await loadVenueService();
+    await expect(fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"], controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("requests a bounded area and classifies explicit OSM tags without matching generic beer bars", async () => {
@@ -242,7 +285,8 @@ describe("wine and cocktail resilience", () => {
     expect(venues.find(v => v.name === "Sax")?.isSpecificWine).toBe(true);
     expect(venues.find(v => v.name === "Oktan")?.isSpecificCocktail).toBe(true);
     const url = new URL(String(fetchMock.mock.calls[0][0]));
-    expect(url.searchParams.get("data")).toContain("[timeout:4]");
+    expect(url.hostname).toBe("overpass.private.coffee");
+    expect(url.searchParams.get("data")).toContain("[timeout:5]");
     expect(url.searchParams.get("data")).not.toContain("around:");
   });
 });

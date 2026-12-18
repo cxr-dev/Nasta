@@ -19,7 +19,7 @@
     prefetchFeatureDiscovery,
     type FeatureDiscoveryMode,
   } from '../services/featureDiscoverySession';
-  import { localDrinkVenues, WINE_COCKTAIL_RADIUS } from '../data/stockholmDrinkVenues';
+  import { initialStockholmDrinkVenues, WINE_COCKTAIL_RADIUS } from '../data/stockholmDrinkVenues';
   import { distanceMeters } from '../services/geo';
   import { getSunPosition } from '../lib/sunPosition';
   import { moodImagePath, resolveVenueMedia } from '../data/venueMoodImages';
@@ -120,7 +120,7 @@
     const state = venuesByTab[mode];
     if (state.loading || state.loaded) return;
     const starterItems = mode === 'wineCocktail'
-      ? localDrinkVenues(lat, lon, WINE_COCKTAIL_RADIUS, ['wine', 'cocktail'])
+      ? initialStockholmDrinkVenues(lat, lon, WINE_COCKTAIL_RADIUS, ['wine', 'cocktail'])
       : [];
     venuesByTab = {
       ...venuesByTab,
@@ -456,6 +456,9 @@
     {:else if displayItems.length === 0}
       <div class="empty-card">{activeTab === 'events' ? t.noEventsFound : t.noVenuesFound}</div>
     {:else}
+      {#if activeTab !== 'events' && activeVenueFilter === 'wineCocktail' && displayItems.every(item => (item as Venue).source !== 'overpass')}
+        <p class="events-credit">{currentItems.loading ? t.drinksCheckingLive : t.drinksSavedData}</p>
+      {/if}
       {#each displayItems as item, index (item.id)}
         {#if activeTab !== 'events'}
           {@const venue = item as Venue}
@@ -638,6 +641,8 @@
       {/each}
       {#if activeTab === 'events'}
         <p class="events-credit">{t.eventDataAttribution ?? 'Event information from'} <a href="https://api.visitstockholm.com/documentation/" target="_blank" rel="noopener noreferrer">Stockholm Business Region · CC BY 4.0</a></p>
+      {:else if displayItems.some(item => ['overpass', 'osm-stockholm-index', 'stockholm-guide'].includes((item as Venue).source ?? ''))}
+        <p class="events-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
       {/if}
     {/if}
   </div>

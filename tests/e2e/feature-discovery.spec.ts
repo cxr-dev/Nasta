@@ -172,7 +172,16 @@ test.describe("feature discovery sheet", () => {
       },
     );
 
-    await page.route("**/overpass-api.de/**", async (route) => {
+    await page.route(/^https:\/\/overpass(?:-api\.de|\.private\.coffee)\//, async (route) => {
+      if (!unavailable && new URL(route.request().url()).hostname === 'overpass.private.coffee') {
+        await route.fulfill({
+          json: { elements: [
+            { id: 9201, lat: 59.3297, lon: 18.0701, tags: { name: "Quay Wine Bar", amenity: "bar", bar: "wine" } },
+          ] },
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+        return;
+      }
       if (unavailable) {
         await route.fulfill({ status: 503, body: "Unavailable", headers: { "Access-Control-Allow-Origin": "*" } });
         return;
@@ -266,6 +275,12 @@ test.describe("feature discovery sheet", () => {
     await eventsTab.click();
     await expect(eventsTab).toHaveAttribute("aria-selected", "true");
     await expect(sheet.getByRole("heading", { name: "Jazz Night" })).toBeVisible({ timeout: 10000 });
+  });
+
+  test("loads a venue from the new provider with a fresh browser session", { tag: "@mobile-core" }, async ({ page }) => {
+    const sheet = await openFeatureDiscovery(page);
+    await sheet.getByRole("button", { name: /Wine.*Cocktail/i }).click();
+    await expect(sheet.getByRole("heading", { name: "Quay Wine Bar" })).toBeVisible();
   });
 
   test("shows real local wine and cocktail bars when Overpass is unavailable", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }) => {

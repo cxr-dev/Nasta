@@ -1,5 +1,6 @@
 import { distanceMeters } from '../services/geo';
 import type { Venue } from '../services/venueService';
+import osmIndex from './stockholmOsmDrinkIndex.json';
 
 // Small offline starter list, not a complete directory. Coordinates are address
 // points from OpenStreetMap; the linked venues confirm the name and category.
@@ -30,4 +31,39 @@ export function localDrinkVenues(
       isSpecificWine: type === 'wine', isSpecificCocktail: type === 'cocktail',
     }];
   }).sort((a, b) => a.distance - b.distance);
+}
+
+export const stockholmDrinkIndexDate = osmIndex.asOf;
+
+export function stockholmOsmDrinkVenues(
+  lat: number,
+  lon: number,
+  radius: number,
+  types: readonly ('beer' | 'wine' | 'cocktail')[],
+): Venue[] {
+  return (osmIndex.venues as [string, string, number, number, string, string][]).flatMap<Venue>(
+    ([id, name, vLat, vLon, category, address]) => {
+      const isSpecificWine = types.includes('wine') && (category === 'wine' || category === 'both');
+      const isSpecificCocktail = types.includes('cocktail') && (category === 'cocktail' || category === 'both');
+      if (!isSpecificWine && !isSpecificCocktail) return [];
+      const distance = distanceMeters(lat, lon, vLat, vLon);
+      if (!Number.isFinite(distance) || distance > radius) return [];
+      return [{
+        id: `osm-${id}`, name, lat: vLat, lon: vLon, address: address || undefined, distance,
+        source: 'osm-stockholm-index', _classified: isSpecificWine ? 'wine' : 'cocktail', _score: 9,
+        isSpecificWine, isSpecificCocktail,
+      }];
+    },
+  ).sort((a, b) => a.distance! - b.distance!);
+}
+
+export function initialStockholmDrinkVenues(
+  lat: number,
+  lon: number,
+  radius: number,
+  types: readonly ('beer' | 'wine' | 'cocktail')[],
+): Venue[] {
+  const guide = localDrinkVenues(lat, lon, radius, types);
+  const known = new Set(guide.map(v => v.name.toLocaleLowerCase('sv')));
+  return [...guide, ...stockholmOsmDrinkVenues(lat, lon, radius, types).filter(v => !known.has(v.name.toLocaleLowerCase('sv')))].slice(0, 12);
 }
