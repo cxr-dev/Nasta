@@ -1,9 +1,10 @@
+import slSitesByMode from '../data/sl-stop-modes.json';
 import { persistentCache } from './persistentCache';
 import { distanceMeters } from './geo';
 import type { Coord, NearbyStopQuery, TransitStopSearchResult, TransportMode } from '../types/transit';
 
 const SITE_CATALOG_URL = 'https://transport.integration.sl.se/v1/sites';
-const CACHE_KEY = 'nearby:sl-sites:v1';
+const CACHE_KEY = 'nearby:sl-sites:v2';
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CATALOG_FRESH_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -27,6 +28,21 @@ function toModes(value: unknown): TransportMode[] {
   return [...new Set(names.map((name) => modeMap[name.toUpperCase()]).filter(Boolean))];
 }
 
+// The ordinary /v1/sites response does not include modes. Use our compressed
+// join to SL's stop-point catalogue instead of downloading it on every client.
+const modesBySiteId = new Map<string, TransportMode[]>();
+for (const [mode, ranges] of Object.entries(slSitesByMode)) {
+  for (const range of ranges.split(',')) {
+    const [first, last = first] = range.split('-').map(Number);
+    for (let id = first; id <= last; id++) {
+      const key = String(id);
+      const modes = modesBySiteId.get(key) ?? [];
+      modes.push(mode as TransportMode);
+      modesBySiteId.set(key, modes);
+    }
+  }
+}
+
 function parseCatalog(value: unknown): TransitStopSearchResult[] {
   const rows = Array.isArray(value) ? value : [];
   return rows.flatMap((row) => {
@@ -42,7 +58,7 @@ function parseCatalog(value: unknown): TransitStopSearchResult[] {
       id: `sl:${id}`,
       name,
       coord: [lat, lon] as Coord,
-      modes: modes.length > 0 ? modes : ['bus'],
+      modes: modes.length ? modes : modesBySiteId.get(id) ?? [],
       relevance: 0,
       locationType: 'station',
       locality: typeof source.locality === 'string' ? source.locality : undefined,

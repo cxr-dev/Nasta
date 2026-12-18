@@ -100,8 +100,33 @@ describe('nearby session', () => {
     session.deactivate();
 
     expect(snapshots[0]).toBe('');
-    expect(transit.getNearbyStops).toHaveBeenCalledWith({ origin: [59.33, 18.06], radiusMeters: 2000, limit: 12 }, expect.any(AbortSignal));
+    expect(transit.getNearbyStops).toHaveBeenCalledWith({ origin: [59.33, 18.06], radiusMeters: 2000, limit: 200 }, expect.any(AbortSignal));
     expect(snapshots.at(-1)).toBe('sl:1');
+  });
+
+  it('adds rail pins beyond the twelve nearby cards without requesting their departure previews', async () => {
+    const stops: TransitStopSearchResult[] = Array.from({ length: 75 }, (_, i) => ({
+      ...stop('sl:' + i), modes: ['bus'], distance: i + 30,
+    }));
+    stops.push({ ...stop('sl:9221'), distance: 300, modes: ['metro', 'bus'] });
+    stops.push({ ...stop('sl:9117'), distance: 700, modes: ['metro', 'train', 'bus'] });
+    const transit = service({ getNearbyStops: vi.fn(async () => stops) });
+    const session = createNearbySession({ transit, clock: makeClock() });
+    let nearbyIds: string[] = [];
+    let markerIds: string[] = [];
+    session.subscribe(({ nearbyStops, mapStops }) => {
+      nearbyIds = nearbyStops.map(({ id }) => id);
+      markerIds = mapStops.map(({ id }) => id);
+    });
+    session.setOrigin([59.33, 18.06], 10);
+    session.activate('nearby', null);
+    await flush();
+    expect(nearbyIds).toHaveLength(12);
+    expect(markerIds).toHaveLength(64);
+    expect(markerIds).toEqual(expect.arrayContaining(['sl:9221', 'sl:9117']));
+    expect(transit.getDepartures).not.toHaveBeenCalledWith('sl:9221', expect.anything(), undefined, undefined, expect.any(AbortSignal));
+    expect(transit.getDepartures).not.toHaveBeenCalledWith('sl:9117', expect.anything(), undefined, undefined, expect.any(AbortSignal));
+    session.destroy();
   });
 
   it('invalidates a pending query before its debounce completes', async () => {

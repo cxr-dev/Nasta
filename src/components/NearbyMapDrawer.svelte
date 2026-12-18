@@ -6,6 +6,7 @@
   import { resolveLocale } from '../stores/localeStore.svelte';
   import { translations } from '../lib/i18n';
   import { createNearbySession, type NearbySessionSnapshot } from '../services/nearbySession';
+  import { departureFilterKey, primaryStopMode } from '../lib/nearbyTransport';
   import { getTransportType } from '../lib/getTransportType';
   import TransportIcon from './TransportIcon.svelte';
 
@@ -43,9 +44,14 @@
   let t = $derived(translations[locale]);
   let current = $derived(stop && board?.stopId === stop.id ? board : null);
   let departures = $derived(current?.departures ?? []);
-  let lines = $derived([...new Set(departures.map((departure) => departure.line))]
-    .sort((left, right) => left.localeCompare(right, locale, { numeric: true })));
-  let visibleDepartures = $derived(line && lines.includes(line) ? departures.filter((departure) => departure.line === line) : departures);
+  let modeNames = $derived({ bus: t.transportBus, metro: t.transportMetro, train: t.transportTrain, tram: t.transportTram, boat: t.transportBoat });
+  let lines = $derived([...new Map(departures.map((departure) => [departureFilterKey(departure), {
+    key: departureFilterKey(departure),
+    number: departure.line,
+    type: getTransportType(departure.transportMode),
+  }])).values()].sort((left, right) => left.number.localeCompare(right.number, locale, { numeric: true }) || left.type.localeCompare(right.type)));
+  let activeLine = $derived(lines.some((entry) => entry.key === line) ? line : null);
+  let visibleDepartures = $derived(activeLine ? departures.filter((departure) => departureFilterKey(departure) === activeLine) : departures);
 
   $effect(() => {
     const selected = stop;
@@ -129,9 +135,13 @@
     }}
   ><span aria-hidden="true"></span></button>
 
+  {#snippet stopIcon(item: TransitStopSearchResult, size: number)}
+    {@const mode = primaryStopMode(item.modes)}
+    {#if mode}<TransportIcon type={getTransportType(mode)} {size} ariaLabel={modeNames[getTransportType(mode)]} />{:else}<span aria-hidden="true">•</span>{/if}
+  {/snippet}
   {#if stop}
     <header class="drawer-header">
-      <span class="stop-symbol"><TransportIcon type={getTransportType(stop.modes[0])} size={20} /></span>
+      <span class="stop-symbol">{@render stopIcon(stop, 20)}</span>
       <div class="stop-heading">
         <h2>{stop.name}</h2>
         <span>{formatDistance(stop) || t.departures}</span>
@@ -152,9 +162,11 @@
     {#if stop}
       {#if lines.length > 1}
         <div class="line-filters" role="group" aria-label={t.mapFilterLines}>
-          <button type="button" aria-pressed={!line || !lines.includes(line)} onclick={() => { line = null; }}>{t.mapAllLines}</button>
-          {#each lines as option (option)}
-            <button type="button" aria-label={`${t.mapLine} ${option}`} aria-pressed={line === option} onclick={() => { line = line === option ? null : option; }}>{option}</button>
+          <button type="button" aria-pressed={!activeLine} onclick={() => { line = null; }}>{t.mapAllLines}</button>
+          {#each lines as option (option.key)}
+            <button type="button" data-mode={option.type} aria-label={t.mapLine + ' ' + option.number + ' · ' + modeNames[option.type]} aria-pressed={activeLine === option.key} onclick={() => { line = activeLine === option.key ? null : option.key; }}>
+              <TransportIcon type={option.type} size={16} /><span>{option.number}</span>
+            </button>
           {/each}
         </div>
       {/if}
@@ -170,7 +182,9 @@
         <ul class="departure-rows" aria-label={t.departures}>
           {#each visibleDepartures as departure (departure.id)}
             <li class="departure-row">
-              <span class="line-number">{departure.line}</span>
+              <span class="line-number">
+                <TransportIcon type={getTransportType(departure.transportMode)} size={14} ariaLabel={modeNames[getTransportType(departure.transportMode)]} />{departure.line}
+              </span>
               <span class="destination">{departure.destination}</span>
               <strong class:imminent={departure.minutes <= 3}>{countdown(departure)}</strong>
             </li>
@@ -186,7 +200,7 @@
         <ul class="stop-rows">
           {#each stops as item (item.id)}
             <li><button type="button" onclick={() => onPick(item)}>
-              <span class="stop-symbol"><TransportIcon type={getTransportType(item.modes[0])} size={17} /></span>
+              <span class="stop-symbol">{@render stopIcon(item, 17)}</span>
               <span>{item.name}</span><small>{formatDistance(item)}</small>
             </button></li>
           {/each}
@@ -226,11 +240,11 @@
   .drawer-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
   .drawer-scroll[inert] { visibility: hidden; }
   .line-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 8px; }
-  .line-filters button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-emphasis); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+  .line-filters button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-emphasis); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
   .line-filters button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
   .departure-rows, .stop-rows { margin: 0; padding: 0; list-style: none; }
-  .departure-row { display: grid; grid-template-columns: 39px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 50px; border-top: 1px solid var(--border); font-size: 14px; }
-  .line-number { display: grid; place-items: center; min-height: 26px; border-radius: 7px; background: var(--accent-subtle); color: var(--accent); font-weight: 750; }
+  .departure-row { display: grid; grid-template-columns: 55px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 50px; border-top: 1px solid var(--border); font-size: 14px; }
+  .line-number { display: flex; gap: 4px; align-items: center; justify-content: center; min-height: 26px; border-radius: 7px; background: var(--accent-subtle); color: var(--accent); font-weight: 750; }
   .departure-row strong { text-align: right; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
   .imminent { color: var(--accent); }
   .destination { min-width: 0; overflow-wrap: anywhere; }

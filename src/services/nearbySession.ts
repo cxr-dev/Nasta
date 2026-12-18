@@ -1,3 +1,4 @@
+import { chooseMapStops } from '../lib/nearbyTransport';
 import type {
   DepartureFetchDiagnostics,
   TransitDeparture,
@@ -15,6 +16,7 @@ export type PreviewState =
 export type NearbySessionSnapshot = {
   query: string;
   nearbyStops: TransitStopSearchResult[];
+  mapStops: TransitStopSearchResult[];
   searchResults: TransitStopSearchResult[];
   selectedId: string | null;
   previews: Map<string, PreviewState>;
@@ -90,6 +92,7 @@ export function createNearbySession(options: {
   let snapshot: NearbySessionSnapshot = {
     query: '',
     nearbyStops: [],
+    mapStops: [],
     searchResults: [],
     selectedId: null,
     previews: new Map(),
@@ -114,6 +117,7 @@ export function createNearbySession(options: {
     return {
       ...snapshot,
       nearbyStops: [...snapshot.nearbyStops],
+      mapStops: [...snapshot.mapStops],
       searchResults: [...snapshot.searchResults],
       previews: new Map(snapshot.previews),
       board: {
@@ -194,11 +198,13 @@ export function createNearbySession(options: {
     snapshot = { ...snapshot, loading: snapshot.nearbyStops.length === 0, error: null };
     publish();
     try {
-      const stops = await options.transit.getNearbyStops({ origin, radiusMeters: 2000, limit: 12 }, controller.signal);
+      const candidates = await options.transit.getNearbyStops({ origin, radiusMeters: 2000, limit: 200 }, controller.signal);
+      const stops = candidates.slice(0, 12);
       if (!active || view !== 'nearby' || generation !== catalog.generation) return;
       snapshot = {
         ...snapshot,
         nearbyStops: stops,
+        mapStops: chooseMapStops(candidates, 64),
         selectedId: snapshot.selectedId && stops.some((stop) => stop.id === snapshot.selectedId) ? snapshot.selectedId : stops[0]?.id ?? null,
         error: stops.length ? null : 'load',
       };
@@ -206,7 +212,7 @@ export function createNearbySession(options: {
       void fetchPreviews(stops);
     } catch (error) {
       if (!active || generation !== catalog.generation || isAbort(error)) return;
-      snapshot = { ...snapshot, nearbyStops: [], error: isOffline() ? 'offline' : 'load' };
+      snapshot = { ...snapshot, nearbyStops: [], mapStops: [], error: isOffline() ? 'offline' : 'load' };
       publish();
     } finally {
       if (active && generation === catalog.generation) {

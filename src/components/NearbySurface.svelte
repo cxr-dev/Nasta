@@ -14,6 +14,7 @@
   import { getSettings, setLocationServicesEnabled } from '../stores/settingsStore.svelte';
   import { translations } from '../lib/i18n';
   import { resolveLocale } from '../stores/localeStore.svelte';
+  import { primaryStopMode } from '../lib/nearbyTransport';
   import { getTransportType } from '../lib/getTransportType';
   import { openWalkingDirections } from '../lib/openWalkingDirections';
   import { rankStopSearchResults } from '../services/stopSearchRanking';
@@ -78,6 +79,7 @@
   let t = $derived(translations[resolveLocale(settings.language)]);
   let location = $state<LocationSnapshot>(getLocationSnapshot());
   let nearbyStops = $state<TransitStopSearchResult[]>([]);
+  let mapStops = $state<TransitStopSearchResult[]>([]);
   let searchResults = $state<TransitStopSearchResult[]>([]);
   let query = $state('');
   let loading = $state(false);
@@ -116,6 +118,7 @@
   let surfaceEl = $state<HTMLElement | null>(null);
 
   let displayedStops = $derived(query.trim().length >= 2 ? searchResults : nearbyStops);
+  let mapMarkers = $derived(query.trim().length >= 2 ? searchResults : mapStops);
   let hasLocation = $derived(Boolean(location.position));
   let locationEnabled = $derived(Boolean(settings.locationServicesEnabled));
   let locationStatus = $derived.by((): { state: LocationStatusState; label: string } => {
@@ -318,6 +321,7 @@
   function applySessionSnapshot(snapshot: NearbySessionSnapshot) {
     query = snapshot.query;
     nearbyStops = snapshot.nearbyStops;
+    mapStops = snapshot.mapStops;
     searchResults = rankStopSearchResults(snapshot.searchResults, snapshot.query, location.position);
     selectedId = snapshot.selectedId;
     previews = snapshot.previews;
@@ -542,11 +546,12 @@
             active={(!preview || prepareMap) && view === 'nearby'}
             retainOnDeactivate
             {location}
-            stops={displayedStops}
+            stops={mapMarkers}
             selectedId={mapStop?.id ?? null}
             focusStop={state.fullscreen ? mapFocus : null}
             resetViewToken={mapResetToken}
             markerStyle="icon"
+            overviewZoom={13.5}
             label={t.nearbyMap ?? 'Karta över hållplatser i närheten'}
             locationLabel={t.youAreHere ?? t.nearbyLocationReady ?? 'Du är här'}
             interactionMode={state.fullscreen ? 'fullscreen' : 'embedded'}
@@ -621,7 +626,7 @@
             {@const previewState = previews.get(stop.id) ?? { state: 'loading' }}
             <button type="button" class="station-card" class:selected={selectedId === stop.id} data-stop-id={stop.id} onclick={() => selectStop(stop)}>
               <span class="station-mode" aria-hidden="true">
-                <TransportIcon type={getTransportType(stop.modes[0])} size={20} />
+                {#if primaryStopMode(stop.modes)}<TransportIcon type={getTransportType(primaryStopMode(stop.modes))} size={20} />{:else}<span aria-hidden="true">•</span>{/if}
               </span>
               <span class="station-main"><span class="station-title"><strong>{stop.name}</strong>{#if stopDistance(stop)}<span class="station-meta">{stopDistance(stop)}</span>{/if}</span><span class="station-preview" class:muted={previewState.state !== 'ready'} class:preview-empty={previewState.state === 'empty'} class:preview-unavailable={previewState.state === 'unavailable'}>{#if previewState.state === 'ready'}{#each previewState.departures as departure (departure.id)}<StationDepartureCard variant="preview" destination={departure.destination} line={departure.line} transportType={getTransportType(departure.transportMode)} scheduledTime={departure.scheduledTime} countdown={departureLabel(departure)} countdownColor={departureCountdownColor(departure)} />{/each}{:else if previewState.state === 'loading'}<i class="preview-skeleton"></i><i class="preview-skeleton"></i><i class="preview-skeleton"></i>{:else if previewState.state === 'empty'}{t.noDeparturesAvailable ?? 'Inga kommande avgångar'}{:else}{t.departuresUnavailable ?? 'Avgångar kunde inte läsas in'}{/if}</span></span>
               <svg class="station-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
