@@ -339,10 +339,10 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
       await waitForFirstStop;
     }
     const rows = first ? [["99", 1, "Gärdet", 7]] : [
-      ["1", 1, "Frihamnen", 3], ["91", 1, "Hornstull", 5], ["1", 2, "Stora Essingen", 8],
+      ["1", 1, "Frihamnen", 3], ["91", 1, "Hornstull", 5], ["1", 2, "Stora Essingen", 8], ["1", 1, "Pendeltåg", 11, "TRAIN"],
     ];
-    await route.fulfill({ json: { departures: rows.map(([line, direction, destination, minutes]) => ({
-      line: { designation: line, transport_mode: "BUS" },
+    await route.fulfill({ json: { departures: rows.map(([line, direction, destination, minutes, mode = "BUS"]) => ({
+      line: { designation: line, transport_mode: mode },
       direction_code: direction, destination, display: `${minutes} min`,
       expected: new Date(Date.now() + Number(minutes) * 60_000).toISOString(),
     })) } }).catch(() => undefined); // A correctly cancelled request may already be gone.
@@ -374,10 +374,18 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
   } finally { respondToFirstStop(); }
   await expect(drawer.getByText("Gärdet", { exact: true })).toHaveCount(0);
 
-  await drawer.getByRole("button", { name: "Line 1", exact: true }).click();
+  const busLine = drawer.getByRole("button", { name: "Line 1 · Buses", exact: true });
+  const trainLine = drawer.getByRole("button", { name: "Line 1 · Trains", exact: true });
+  await expect(busLine.locator("svg")).toHaveCount(1);
+  await expect(trainLine.locator("svg")).toHaveCount(1);
+  await busLine.click();
   await expect(drawer.getByText("Frihamnen", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Stora Essingen", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Hornstull", { exact: true })).toHaveCount(0);
+  await expect(drawer.getByText("Pendeltåg", { exact: true })).toHaveCount(0);
+  await trainLine.click();
+  await expect(drawer.getByText("Pendeltåg", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Frihamnen", { exact: true })).toHaveCount(0);
   await drawer.getByRole("button", { name: "All lines" }).click();
   await expect(drawer.getByText("Hornstull", { exact: true })).toBeVisible();
 
@@ -413,4 +421,30 @@ test("Nearby map keeps the exact stop, both directions, and its fullscreen state
   await expect(map).toHaveCount(0);
   await expect(panel.getByRole("textbox", { name: "Search stops" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("Nearby full-screen map includes metro and train beyond the twelve closest bus stops", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["geolocation"], { origin: new URL(baseURL!).origin });
+  await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
+  await openApp(page, "viola");
+  const stops = [
+    ...Array.from({ length: 12 }, (_, i) => ({
+      id: 70000 + i, name: "Bus " + i, lat: 59.331 + i * .00002, lon: 18.059, transport_modes: ["BUS"],
+    })),
+    // Like production /sites, rail site rows deliberately omit mode metadata.
+    { id: 9221, name: "Gärdet", lat: 59.333, lon: 18.058 },
+    { id: 9117, name: "Odenplan", lat: 59.333, lon: 18.065 },
+    { id: 9530, name: "Stockholms södra", lat: 59.333, lon: 18.067 },
+  ];
+  await page.route("**/v1/sites*", (route) => route.fulfill({ json: stops }));
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Nearby", exact: true }).click();
+  await page.getByRole("button", { name: "Enable location" }).click();
+  const panel = page.locator(".nearby-panel");
+  await expect(panel.locator(".station-card")).toHaveCount(12);
+  await panel.getByRole("button", { name: "Expand map fullscreen" }).click();
+  const map = page.getByRole("dialog", { name: "Map of nearby stops" });
+  await expect(map.locator('[data-mode="metro"][aria-label="Gärdet"]')).toHaveText("T");
+  await expect(map.locator('[data-mode="metro"][aria-label="Odenplan"] svg')).toHaveCount(1);
+  await expect(map.locator('[data-mode="train"][aria-label="Stockholms södra"] svg')).toHaveCount(1);
 });
