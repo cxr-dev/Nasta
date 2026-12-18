@@ -67,3 +67,9 @@ Afterwork mood images and event editorial images are locally hosted under the [U
 - [Anna Sullivan](https://unsplash.com/@aesullivan2010) — [photo](https://unsplash.com/photos/DioLM8ViiO8)
 - [Piero Huerto Gago](https://unsplash.com/@piero_hg) — [photo](https://unsplash.com/photos/2rjjnfdlwGY)
 - [Jake Weirick](https://unsplash.com/@weirick) — [photo](https://unsplash.com/photos/o9h6KJG52eU)
+
+### Stockholm wine and cocktail starter list
+
+Venue categories and addresses are maintained from the venue links in
+`src/data/stockholmDrinkVenues.ts`. Address points and live place data:
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.

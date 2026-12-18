@@ -19,6 +19,7 @@
     prefetchFeatureDiscovery,
     type FeatureDiscoveryMode,
   } from '../services/featureDiscoverySession';
+  import { localDrinkVenues, WINE_COCKTAIL_RADIUS } from '../data/stockholmDrinkVenues';
   import { distanceMeters } from '../services/geo';
   import { getSunPosition } from '../lib/sunPosition';
   import { moodImagePath, resolveVenueMedia } from '../data/venueMoodImages';
@@ -118,7 +119,13 @@
 
     const state = venuesByTab[mode];
     if (state.loading || state.loaded) return;
-    venuesByTab = { ...venuesByTab, [mode]: { ...state, loading: true, error: undefined } };
+    const starterItems = mode === 'wineCocktail'
+      ? localDrinkVenues(lat, lon, WINE_COCKTAIL_RADIUS, ['wine', 'cocktail'])
+      : [];
+    venuesByTab = {
+      ...venuesByTab,
+      [mode]: { ...state, items: state.items.length ? state.items : starterItems, loading: true, error: undefined },
+    };
     try {
       const loaded = await loadFeatureDiscovery({ lat, lon, mode });
       if (disposed || generation !== loadGeneration) return;
@@ -127,6 +134,20 @@
       if (disposed || generation !== loadGeneration) return;
       console.warn('[FeatureDiscoverySheet] loadMode failed:', mode, error);
       venuesByTab = { ...venuesByTab, [mode]: { items: [], loading: false, loaded: true, error: t.loadError } };
+    }
+  }
+
+  function retryVisibleMode() {
+    if (activeTab === 'events') {
+      eventsTab = { ...eventsTab, loaded: false };
+      void loadMode('events');
+      return;
+    }
+    const modes = activeVenueFilter === 'all' ? ['beer', 'wineCocktail'] as const : [activeVenueFilter];
+    for (const mode of modes) {
+      if (!venuesByTab[mode].error) continue;
+      venuesByTab = { ...venuesByTab, [mode]: { ...venuesByTab[mode], loaded: false } };
+      void loadMode(mode);
     }
   }
 
@@ -183,13 +204,15 @@
   let activeCategory = $state<string | null>(null);
 
   let venueItems = $derived(
-    dedupeById([...venuesByTab.beer.items, ...venuesByTab.wineCocktail.items])
+    dedupeById([...venuesByTab.wineCocktail.items, ...venuesByTab.beer.items])
   );
 
   let currentItems = $derived<TabData<Venue | EventItem>>(
     activeTab === 'events'
       ? eventsTab
-      : {
+      : activeVenueFilter !== 'all'
+        ? venuesByTab[activeVenueFilter]
+        : {
           items: venueItems,
           loading: venuesByTab.beer.loading || venuesByTab.wineCocktail.loading,
           loaded: venuesByTab.beer.loaded || venuesByTab.wineCocktail.loaded,
@@ -412,9 +435,10 @@
   {/if}
 
   <div class="list" role="tabpanel" aria-labelledby="feature-tab-{activeTab}" bind:this={railEl}>
-    {#if currentItems.error && displayItems.length === 0}
+    {#if currentItems.error && !currentItems.loading && displayItems.length === 0}
       <div class="error-card">
-        <p class="error-text">{t.featureUnavailable ?? 'Unavailable'}</p>
+        <p class="error-text">{currentItems.error}</p>
+        <button type="button" class="filter-chip" onclick={retryVisibleMode}>{t.retry}</button>
       </div>
     {:else if currentItems.loading && displayItems.length === 0}
       <div class="skeleton-list">
@@ -504,7 +528,7 @@
             {/if}
 
             <div class="card-badges">
-              {#if activeTab === 'beer'}
+              {#if venue._classified === 'beer' || venue.source?.startsWith('supabase')}
                 <span class="badge-icon badge-beer" aria-label="Beer">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/></svg>
                 </span>

@@ -20,7 +20,8 @@ async function openFeatureDiscovery(page: Page): Promise<Locator> {
 }
 
 test.describe("feature discovery sheet", () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    const unavailable = testInfo.title.includes("Overpass is unavailable");
     venueRequestCount = 0;
     eventRequestCount = 0;
     const fixedNowIso = "2026-05-28T18:30:00+02:00";
@@ -28,7 +29,7 @@ test.describe("feature discovery sheet", () => {
 
     await page.emulateMedia({ reducedMotion: "reduce" });
 
-    await page.addInitScript((nowIso) => {
+    await page.addInitScript(({ nowIso, unavailable }) => {
       const fixedNow = new Date(nowIso).valueOf();
       const RealDate = Date;
       // @ts-ignore
@@ -84,13 +85,13 @@ test.describe("feature discovery sheet", () => {
                   id: "f1",
                   name: "Lindarängsvägen",
                   siteId: "100",
-                  coord: [59.3293, 18.0686],
+                  coord: unavailable ? [59.347, 18.098] : [59.3293, 18.0686],
                 },
                 toStop: {
                   id: "t1",
                   name: "Norra Hammarbyhamnen",
                   siteId: "456",
-                  coord: [59.31, 18.07],
+                  coord: unavailable ? [59.347, 18.098] : [59.31, 18.07],
                 },
                 transportType: "bus",
               },
@@ -98,7 +99,7 @@ test.describe("feature discovery sheet", () => {
           },
         ]),
       );
-    }, fixedNowIso);
+    }, { nowIso: fixedNowIso, unavailable });
 
     await page.route("**/*.integration.sl.se/**", async (route) => {
       await route.fulfill({
@@ -172,6 +173,10 @@ test.describe("feature discovery sheet", () => {
     );
 
     await page.route("**/overpass-api.de/**", async (route) => {
+      if (unavailable) {
+        await route.fulfill({ status: 503, body: "Unavailable", headers: { "Access-Control-Allow-Origin": "*" } });
+        return;
+      }
       await route.fulfill({
         status: 200,
         headers: {
@@ -261,6 +266,15 @@ test.describe("feature discovery sheet", () => {
     await eventsTab.click();
     await expect(eventsTab).toHaveAttribute("aria-selected", "true");
     await expect(sheet.getByRole("heading", { name: "Jazz Night" })).toBeVisible({ timeout: 10000 });
+  });
+
+  test("shows real local wine and cocktail bars when Overpass is unavailable", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }) => {
+    const sheet = await openFeatureDiscovery(page);
+    await sheet.getByRole("button", { name: /Wine.*Cocktail/i }).click();
+    await expect(sheet.getByRole("heading", { name: "Uva Vinbar" })).toBeVisible({ timeout: 2500 });
+    await expect(sheet.getByRole("heading", { name: "Stjärtilleriet" })).toBeVisible();
+    await expect(sheet.getByRole("heading", { name: "Tap Room" })).toHaveCount(0);
+    await expect(sheet.locator(".error-card")).toHaveCount(0);
   });
 
   test("prefetches discovery data while collapsed and reuses it on repeated opens", async ({ page }) => {

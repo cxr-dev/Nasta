@@ -34,6 +34,7 @@ function toHttpsImage(value: unknown): string | undefined {
   return undefined;
 }
 
+import { localDrinkVenues } from "../data/stockholmDrinkVenues";
 import { distanceMeters } from "./geo";
 import { persistentCache } from "./persistentCache";
 
@@ -45,6 +46,30 @@ export function clearVenueCache(): void {
   venuesInflight.clear();
 }
 const MAX_VENUE_RESULTS = 12;
+const WINE_COCKTAIL_TIMEOUT_MS = 4500;
+const WINE_COCKTAIL_NAME = 'vinbar|wine[ -]?bar|naturvin|natural wine|enoteca|vinoteca|cocktail|speakeasy|mixology|aperitivo|takbar';
+const DRINK_VENUE_AMENITY = '^(bar|pub|restaurant|cafe|nightclub)$';
+
+function wineCocktailQuery(lat: number, lon: number, radius: number): string {
+  // Bounding boxes are cheap for Overpass. Filter the circle locally.
+  // Use the same neighborhood bucket as the cache, not exact GPS.
+  const centerLat = roundCoordinate(lat);
+  const centerLon = roundCoordinate(lon);
+  const span = (radius + 300) / 111000;
+  const lonSpan = span / Math.max(0.01, Math.cos(centerLat * Math.PI / 180));
+  const box = [centerLat - span, centerLon - lonSpan, centerLat + span, centerLon + lonSpan].map(n => n.toFixed(5)).join(',');
+  const relevant = `["amenity"~"${DRINK_VENUE_AMENITY}"]["name"]`;
+  return `[out:json][timeout:4];(
+    nwr${relevant}["name"~"${WINE_COCKTAIL_NAME}",i](${box});
+    nwr["bar"~"^(wine|cocktail)$"]["name"](${box});
+    nwr${relevant}["cuisine"~"(^|;)(wine|cocktail)(;|$)"](${box});
+    nwr${relevant}["drink:wine"="yes"](${box});
+    nwr${relevant}["drink:cocktail"="yes"](${box});
+    nwr${relevant}["wine"="yes"](${box});
+    nwr${relevant}["cocktail"="yes"](${box});
+  );out center;`;
+}
+
 const OVERPASS_CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 
 function readLocalOverpassCache(key: string): Venue[] | null {
@@ -153,6 +178,8 @@ export async function fetchNearbyVenues(
 ): Promise<Venue[]> {
   const key = cacheKey(lat, lon, radius, types);
   const now = Date.now();
+  const wineCocktailOnly = types.length > 0 && !types.includes("beer");
+  const prefix = wineCocktailOnly ? "venues_v3" : "venues_v2";
   const cache = _venuesCache;
   const TTL = 30 * 60 * 1000;
 
@@ -163,14 +190,13 @@ export async function fetchNearbyVenues(
   if (inflight) return inflight;
 
   const request = (async () => {
-    console.debug("venueService: fetchNearbyVenues", { lat, lon, radius, types });
     try {
-      const localCacheKey = `nasta_venues_v2:${key}`;
+      const localCacheKey = `nasta_${prefix}:${key}`;
       const localCache = readLocalOverpassCache(localCacheKey);
       if (localCache) return localCache;
 
       try {
-        const p = await persistentCache.get(`venues_v2:${key}`);
+        const p = await persistentCache.get(`${prefix}:${key}`);
         if (p) return p as Venue[];
       } catch (e) {}
 
@@ -273,10 +299,7 @@ export async function fetchNearbyVenues(
       try {
         console.debug("venueService: preparing Overpass query");
         const beerOnly = types.length === 1 && types[0] === "beer";
-        const wineOrCocktail = types.some(
-          (t) => t === "wine" || t === "cocktail",
-        );
-        const queryRadius = Math.min(radius, beerOnly ? 2500 : 1500);
+        const queryRadius = Math.min(radius, wineCocktailOnly ? 3500 : beerOnly ? 2500 : 1500);
         let elements: any[] = [];
         const url = "https://overpass-api.de/api/interpreter";
         const useProxy = Boolean(import.meta.env.VITE_USE_CORS_PROXY);
@@ -381,42 +404,42 @@ export async function fetchNearbyVenues(
         ];
 
         const controller = new AbortController();
-        const id = setTimeout(() => controller.abort(), 15000);
-        const combinedSignal3 = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-        let res = await fetch(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-          },
-          body: `data=${encodeURIComponent(q)}`,
-          signal: combinedSignal3,
-        }).catch(() => null as any);
-
-        if ((!res || !res.ok) && useProxy) {
-          try {
-            const proxyUrl = `${proxyBase}${encodeURIComponent(url)}`;
-            res = await fetch(proxyUrl, {
+        const id = setTimeout(() => controller.abort(), wineCocktailOnly ? WINE_COCKTAIL_TIMEOUT_MS : 15000);
+        const requestSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+        const requestUrl = wineCocktailOnly
+          ? `${url}?${new URLSearchParams({ data: wineCocktailQuery(lat, lon, queryRadius) })}`
+          : url;
+        const requestOptions: RequestInit = wineCocktailOnly
+          ? { signal: requestSignal }
+          : {
               method: "POST",
-              headers: {
-                "Content-Type":
-                  "application/x-www-form-urlencoded;charset=UTF-8",
-              },
+              headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
               body: `data=${encodeURIComponent(q)}`,
-              signal: combinedSignal3,
-            }).catch(() => null as any);
+              signal: requestSignal,
+            };
+        const fetchElements = async (target: string) => {
+          try {
+            const response = await fetch(target, requestOptions);
+            if (!response.ok) return null;
+            const data = await response.json();
+            // Overpass can return a 200 with only a runtime error or partial data.
+            return Array.isArray(data?.elements) && !data.remark ? data.elements : null;
           } catch {
-            res = null as any;
+            return null;
           }
-        }
-
-        if (res && res.ok) {
-          const payload = await res.json().catch(() => null);
-          if (payload && Array.isArray(payload.elements)) {
-            elements = payload.elements;
+        };
+        try {
+          let payload = await fetchElements(requestUrl);
+          if (!payload && useProxy && !requestSignal.aborted && !wineCocktailOnly) {
+            payload = await fetchElements(`${proxyBase}${encodeURIComponent(requestUrl)}`);
           }
-          overpassQuerySucceeded = true;
+          if (payload) {
+            elements = payload;
+            overpassQuerySucceeded = true;
+          }
+        } finally {
+          clearTimeout(id);
         }
-        clearTimeout(id);
 
         for (const el of elements) {
           const tags = el.tags ?? {};
@@ -439,20 +462,20 @@ export async function fetchNearbyVenues(
 
           let score = 0;
           const typeScores = { wine: 0, cocktail: 0, beer: 0 };
-          if (/\bbar=wine\b/.test(tagStr)) {
+          const isBar = !tags.amenity || tags.amenity === "bar" || tags.amenity === "pub" || tags.amenity === "nightclub";
+          if (tags.bar === "wine" || String(tags.cuisine ?? "").split(";").includes("wine")) {
             score += 10;
             typeScores.wine += 10;
           }
           if (
-            /\bcocktail=yes\b/.test(tagStr) ||
-            /\bdrink:cocktail=yes\b/.test(tagStr)
+            tags.bar === "cocktail" || (isBar && (tags.cocktail === "yes" || tags["drink:cocktail"] === "yes")) ||
+            String(tags.cuisine ?? "").split(";").includes("cocktail")
           ) {
             score += 10;
             typeScores.cocktail += 10;
           }
           if (
-            /\bwine=yes\b/.test(tagStr) ||
-            /\bdrink:wine=yes\b/.test(tagStr)
+            isBar && (tags.wine === "yes" || tags["drink:wine"] === "yes")
           ) {
             score += 8;
             typeScores.wine += 8;
@@ -554,6 +577,8 @@ export async function fetchNearbyVenues(
             Number(elLon),
           );
 
+          if (!Number.isFinite(distance) || (wineCocktailOnly && distance > queryRadius)) continue;
+
           let classified: "beer" | "wine" | "cocktail" | undefined = undefined;
           if (typeScores.wine > 0 || typeScores.cocktail > 0 || typeScores.beer > 0) {
             const highest = Object.entries(typeScores).sort(
@@ -575,7 +600,7 @@ export async function fetchNearbyVenues(
           const normalizedBar = String(tags.bar ?? "").toLowerCase();
           const normalizedCuisine = String(tags.cuisine ?? "").toLowerCase();
           const nameWineKeyword =
-            /(?:vinbar|wine bar|vinbaren|naturvin|natural wine|enoteca|vino|vinoteca|wine lounge|bistrot)/i.test(
+            /(?:vinbar|wine bar|vinbaren|naturvin|natural wine|enoteca|vino|vinoteca|wine lounge)/i.test(
               name,
             );
           const nameCocktailKeyword =
@@ -583,23 +608,17 @@ export async function fetchNearbyVenues(
               name,
             );
           const hasWineTag =
-            normalizedBar === "wine" || normalizedCuisine === "wine";
+            normalizedBar === "wine" || normalizedCuisine.split(";").includes("wine") || (isBar && (tags.wine === "yes" || tags["drink:wine"] === "yes"));
           const hasCocktailTag =
-            normalizedBar === "cocktail" || normalizedCuisine === "cocktail";
-          const isSpecificWine =
-            (hasWineTag || nameWineKeyword) &&
-            !hasCocktailTag &&
-            !nameCocktailKeyword;
-          const isSpecificCocktail =
-            (hasCocktailTag || nameCocktailKeyword) &&
-            !hasWineTag &&
-            !nameWineKeyword;
+            normalizedBar === "cocktail" || normalizedCuisine.split(";").includes("cocktail") || (isBar && (tags.cocktail === "yes" || tags["drink:cocktail"] === "yes"));
+          const isSpecificWine = hasWineTag || nameWineKeyword;
+          const isSpecificCocktail = hasCocktailTag || nameCocktailKeyword;
           const hasOutdoorSeating =
             /^(?:yes|true)$/i.test(String(tags.outdoor_seating ?? "")) ||
             /^(?:yes|terrace)$/i.test(String(tags.terrace ?? ""));
 
           results.push({
-            id: `osm-${el.id}`,
+            id: `osm-${el.type ?? "node"}-${el.id}`,
             name,
             lat: Number(elLat),
             lon: Number(elLon),
@@ -622,16 +641,26 @@ export async function fetchNearbyVenues(
         console.warn("venueService: Overpass query failed", _e);
       }
 
+      if (signal?.aborted) throw signal.reason;
+      if (wineCocktailOnly) results.push(...localDrinkVenues(lat, lon, radius, types));
+
+      const normalizeName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
       const uniq: Venue[] = [];
       for (const v of results) {
-        const name = v.name.trim().toLowerCase();
+        const name = normalizeName(v.name);
         const dup = uniq.find(
           (u) =>
-            u.name.trim().toLowerCase() === name &&
-            Math.abs((u.distance ?? 0) - (v.distance ?? 0)) < 50,
+            normalizeName(u.name) === name &&
+            Math.abs((u.distance ?? 0) - (v.distance ?? 0)) < (v.source === "stockholm-guide" ? 150 : 50),
         );
         if (dup) {
-          if (v.source === "supabase") {
+          if (v.source === "stockholm-guide") {
+            dup._classified = v._classified;
+            dup._score = Math.max(dup._score ?? 0, v._score ?? 0);
+            dup.isSpecificWine ||= v.isSpecificWine;
+            dup.isSpecificCocktail ||= v.isSpecificCocktail;
+            dup.address ??= v.address;
+          } else if (v.source === "supabase") {
             // Overpass entry is authoritative — just overlay pricing
             dup.rawPrice = v.rawPrice;
             dup.drinkName = v.drinkName;
@@ -653,6 +682,10 @@ export async function fetchNearbyVenues(
 
       const out = uniq
         .filter((v) => {
+          if (wineCocktailOnly) return types.some(type =>
+            (type === "wine" && (v.isSpecificWine || v._classified === "wine")) ||
+            (type === "cocktail" && (v.isSpecificCocktail || v._classified === "cocktail"))
+          );
           const cls = v._classified;
           if (!types || types.length === 0) return true;
           if (!cls) return true;
@@ -684,7 +717,7 @@ export async function fetchNearbyVenues(
         writeLocalOverpassCache(localCacheKey, out);
         try {
           await persistentCache.set(
-            `venues_v2:${key}`,
+            `${prefix}:${key}`,
             out,
             7 * 24 * 60 * 60 * 1000,
           );

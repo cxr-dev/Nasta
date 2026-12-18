@@ -104,8 +104,8 @@ describe("venueService", () => {
           elements: [
             {
               id: 1,
-              lat: 59.33,
-              lon: 18.06,
+              lat: 60.00,
+              lon: 16.00,
               tags: {
                 name: "Wine Palace",
                 bar: "wine",
@@ -113,8 +113,8 @@ describe("venueService", () => {
             },
             {
               id: 2,
-              lat: 59.3302,
-              lon: 18.0602,
+              lat: 60.0002,
+              lon: 16.0002,
               tags: {
                 name: "Natural Wine Lounge",
                 opening_hours: "12:00-01:00",
@@ -123,8 +123,8 @@ describe("venueService", () => {
             },
             {
               id: 3,
-              lat: 59.3304,
-              lon: 18.0604,
+              lat: 60.0004,
+              lon: 16.0004,
               tags: {
                 name: "Cocktail Club",
                 cocktail: "yes",
@@ -132,8 +132,8 @@ describe("venueService", () => {
             },
             {
               id: 4,
-              lat: 59.3306,
-              lon: 18.0606,
+              lat: 60.0006,
+              lon: 16.0006,
               tags: {
                 name: "Generic Bar",
                 amenity: "bar",
@@ -141,8 +141,8 @@ describe("venueService", () => {
             },
             {
               id: 5,
-              lat: 59.3308,
-              lon: 18.0608,
+              lat: 60.0008,
+              lon: 16.0008,
               tags: {
                 name: "Irish Pub",
                 amenity: "pub",
@@ -157,7 +157,7 @@ describe("venueService", () => {
     vi.stubGlobal("fetch", fetchMock as any);
     const fetchNearbyVenues = await loadVenueService();
 
-    const venues = await fetchNearbyVenues(59.33, 18.06, 2000, ["wine"]);
+    const venues = await fetchNearbyVenues(60.00, 16.00, 2000, ["wine"]);
 
     expect(venues.map((venue) => venue.name)).toEqual([
       "Natural Wine Lounge",
@@ -194,5 +194,55 @@ describe("venueService", () => {
 
     expect(first).toEqual(second);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("wine and cocktail resilience", () => {
+  beforeEach(async () => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    localStorage.clear();
+    const { persistentCache } = await import("./persistentCache");
+    for (const key of await persistentCache.getAllKeys()) await persistentCache.remove(key);
+  });
+
+  it("uses nearby Stockholm guide results when Overpass returns 503", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 503 })));
+    const fetchNearbyVenues = await loadVenueService();
+    // Gärdet station, not an individual user's position.
+    const venues = await fetchNearbyVenues(59.347, 18.098, 3000, ["wine", "cocktail"]);
+    expect(venues.some(v => v.name === "Uva Vinbar" && v.isSpecificWine)).toBe(true);
+    expect(venues.some(v => v.name === "Stjärtilleriet" && v.isSpecificCocktail)).toBe(true);
+    expect(venues.every(v => v.distance! <= 3000)).toBe(true);
+  });
+
+  it("does not mistake a 200 with a runtime error for an empty success or cache the error", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ elements: [], remark: "runtime error: timed out" }))
+      .mockResolvedValueOnce(Response.json({ elements: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const fetchNearbyVenues = await loadVenueService();
+    await expect(fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"])).rejects.toThrow("venue query failed");
+    await expect(fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"])).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("requests a bounded area and classifies explicit OSM tags without matching generic beer bars", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ elements: [
+      { type: "node", id: 1, lat: 60, lon: 16, tags: { name: "Sax", amenity: "bar", bar: "wine" } },
+      { type: "way", id: 1, center: { lat: 60, lon: 16.001 }, tags: { name: "Oktan", amenity: "bar", "drink:cocktail": "yes" } },
+      { type: "node", id: 2, lat: 60, lon: 16.001, tags: { name: "Common Bar", amenity: "bar" } },
+      { type: "node", id: 3, lat: 60, lon: 16.001, tags: { name: "Plain restaurant", amenity: "restaurant", "drink:wine": "yes" } },
+      { type: "node", id: 4, lat: 60.04, lon: 16, tags: { name: "Far", amenity: "bar", bar: "wine" } },
+    ] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const fetchNearbyVenues = await loadVenueService();
+    const venues = await fetchNearbyVenues(60, 16, 3000, ["wine", "cocktail"]);
+    expect(venues.map(v => v.id).sort()).toEqual(["osm-node-1", "osm-way-1"]);
+    expect(venues.find(v => v.name === "Sax")?.isSpecificWine).toBe(true);
+    expect(venues.find(v => v.name === "Oktan")?.isSpecificCocktail).toBe(true);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get("data")).toContain("[timeout:4]");
+    expect(url.searchParams.get("data")).not.toContain("around:");
   });
 });
