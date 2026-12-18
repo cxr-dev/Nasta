@@ -77,10 +77,10 @@ async function openMotionApp(page: Page, seededPages = pages, useTestClock = tru
 }
 
 test.describe('native motion regressions', () => {
-  test('keeps the Viola dock icon-only with accessible names', async ({ page }) => {
+  test('gives the Viola dock visible labels and accessible names', async ({ page }) => {
     await openMotionApp(page, [pages[0]], true, 'viola');
     const dock = page.locator('.primary-dock');
-    await expect(dock).toHaveText('');
+    await expect(dock.locator('button span')).toHaveText(['Departures', 'Nearby', 'Pages']);
     await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toBeVisible();
     await expect(dock.getByRole('button', { name: 'Nearby', exact: true })).toBeVisible();
     await expect(dock.getByRole('button', { name: 'Manage pages', exact: true })).toBeVisible();

@@ -78,6 +78,15 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
     onSelectNearbyStation?: (stop: TransitStopSearchResult) => void;
   } = $props();
 
+const sectionId = $props.id();
+let heroTools: HTMLDetailsElement | undefined = $state();
+
+function closeHeroTools(restoreFocus = false) {
+  if (!heroTools?.open) return;
+  heroTools.open = false;
+  if (restoreFocus) heroTools.querySelector('summary')?.focus();
+}
+
 let activePageId = $derived(getActivePageId());
 let pages = $derived(getPages());
 
@@ -517,8 +526,10 @@ let pages = $derived(getPages());
 
   $effect(() => {
     preview;
-    if (preview) stopActiveLifecycle();
-    else startActiveLifecycle();
+    if (preview) {
+      closeHeroTools();
+      stopActiveLifecycle();
+    } else startActiveLifecycle();
   });
 
   onDestroy(() => {
@@ -527,32 +538,30 @@ let pages = $derived(getPages());
   });
 </script>
 
+<svelte:window
+  onclick={(event) => {
+    if (heroTools?.open && !event.composedPath().includes(heroTools)) closeHeroTools();
+  }}
+  onkeydown={(event) => {
+    if (event.key === 'Escape' && heroTools?.open) closeHeroTools(true);
+  }}
+/>
+
 <div class="departures-view" class:viola={settings.design === 'viola'} aria-hidden={preview ? "true" : undefined} inert={preview ? true : undefined}>
   <!-- Page nav header -->
   <header class="page-chrome" style:--station-photo={`url("${stationPhoto}")`}>
     {#if settings.design === 'viola'}
     <div class="hero-brand" aria-label="Nästa"><svg viewBox="0 0 32 24" fill="none" aria-hidden="true"><path d="m3 4 8 8-8 8m8-16 8 8-8 8" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>nästa</span></div>
-    <div class="hero-copy">
-      <h1 class="page-title">{t.violaGreeting}<br><span>{t.violaGreetingAccent}</span></h1>
-      <p>{t.violaSubtitle}</p>
-      <div class="hero-page-tabs" role="group" aria-label={settings.language === 'sv' ? 'Sparade vyer' : 'Saved views'}>
-        {#each pages as savedPage (savedPage.id)}
-          <button type="button" class:current={savedPage.id === activePageId} aria-pressed={savedPage.id === activePageId} onclick={() => onSwitchPage?.(savedPage.id)}>{savedPage.name}</button>
-        {/each}
-        {#if onQuickAdd}<button type="button" class="hero-add-page" onclick={onQuickAdd} aria-label={t.addSegment}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>{/if}
-      </div>
-    </div>
     {:else}
       <h1 class="page-title">{page.name}</h1>
     {/if}
     <div class="header-actions">
       {#if settings.design === 'viola'}
-        <details class="hero-tools">
+        <details class="hero-tools" bind:this={heroTools}>
           <summary aria-label={t.violaMoreActions}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary>
           <div class="hero-tools-menu">
-            <button type="button" onclick={() => openSlTickets()}><svg viewBox="0 0 470.42 372.62" fill="none" aria-hidden="true">{@html slLogo}</svg>{t.openTickets}</button>
-            <button type="button" onclick={() => showMap = true}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html mapIcon}</svg>{t.networkMap}</button>
-            {#if onEditToggle}<button type="button" onclick={onEditToggle}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html editPencil}</svg>{t.managePages}</button>{/if}
+            <button type="button" onclick={() => { closeHeroTools(true); openSlTickets(); }}><svg viewBox="0 0 470.42 372.62" fill="none" aria-hidden="true">{@html slLogo}</svg>{t.openSlTicketsLabel}</button>
+            <button type="button" onclick={() => { closeHeroTools(true); showMap = true; }}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html mapIcon}</svg>{t.slLineMap}</button>
           </div>
         </details>
       {:else}
@@ -592,7 +601,24 @@ let pages = $derived(getPages());
     </div>
   </header>
 
+  {#if settings.design === 'viola' && pages.length > 1}
+    <div class="hero-page-tabs" role="group" aria-label={t.savedViews}>
+      {#each pages as savedPage (savedPage.id)}
+        <button type="button" class:current={savedPage.id === page.id} aria-pressed={savedPage.id === page.id} onclick={() => onSwitchPage?.(savedPage.id)}>{savedPage.name}</button>
+      {/each}
+    </div>
+  {/if}
+
   <MapViewer isOpen={showMap} onOpen={() => showMap = true} onClose={() => showMap = false} mapSrc="{import.meta.env.BASE_URL}SL_railway_map.svg" />
+
+  {#if settings.design === 'viola'}
+    <div class="home-board-heading">
+      <h1>{page.name}</h1>
+      {#if onQuickAdd && page.segments.length > 0}
+        <button type="button" class="home-quick-add" onclick={onQuickAdd}>{t.addSegment}</button>
+      {/if}
+    </div>
+  {/if}
 
   {#if (page.segments ?? []).length === 0}
     <div class="empty-segments">
@@ -622,13 +648,15 @@ let pages = $derived(getPages());
     <div class="card-list" bind:this={depListEl} onscroll={onScroll} aria-busy={isLoading}>
       {#each sections as section (section.key)}
         {#if section.groups.length > 0 && (settings.design !== 'viola' || section.groups.some((group) => group.items.length > 0))}
-          <section class="content-section" class:journey-section={section.key === 'journeys'} data-testid="content-section" aria-labelledby="section-{section.key}">
-            <header class="content-section-heading">
+          <section class="content-section" class:journey-section={section.key === 'journeys'} data-testid="content-section" aria-labelledby="{sectionId}-{section.key}">
+            <header class="content-section-heading" class:section-heading-sr-only={settings.design === 'viola' && section.key === 'departures' && !boardGroups.journeys.groups.some(group => group.items.length > 0)}>
               <div>
-                <h2 id="section-{section.key}">{settings.design === 'viola' ? (section.key === 'departures' ? t.violaSavedDepartures : t.violaSavedJourneys) : section.title}</h2>
+                <h2 id="{sectionId}-{section.key}">{settings.design === 'viola' ? (section.key === 'departures' ? t.violaSavedDepartures : t.violaSavedJourneys) : section.title}</h2>
                 {#if section.description}<p>{section.description}</p>{/if}
               </div>
-              <span class="section-count">{section.groups.reduce((count, group) => count + group.items.length, 0)}</span>
+              {#if settings.design !== 'viola'}
+                <span class="section-count">{section.groups.reduce((count, group) => count + group.items.length, 0)}</span>
+              {/if}
             </header>
       {#each section.groups as group (group.label ?? 'all')}
         {#if group.label}
@@ -645,7 +673,7 @@ let pages = $derived(getPages());
             {/if}
           </div>
         {/if}
-        {#each group.items as item, itemIndex (item.segment.id)}
+        {#each group.items as item (item.segment.id)}
           {@const deps = segmentDeps.get(item.segment.id) ?? []}
           {@const sleepInfo = segmentSleeping.get(item.segment.id) ?? { isSleeping: false, nextTime: null }}
           {@const departure = deps[0]}
@@ -681,7 +709,7 @@ let pages = $derived(getPages());
             <DepartureRow
               segment={item.segment}
               segmentId={item.segment.id}
-              featured={settings.design === 'viola' && !nearbySession && section.key === 'departures' && itemIndex === 0}
+              compact={settings.design === 'viola'}
               {departure}
               status={departureStatuses.get(makeDepartureStatusKey(item.segment.fromStop.siteId, item.segment.line, item.segment.direction.code))}
               onRetry={() => departureStore.retrySegment({
@@ -732,7 +760,7 @@ let pages = $derived(getPages());
             <p class="empty-text">{t.noDeparturesAvailable}</p>
         </div>
       {/if}
-      {#if onQuickAdd}
+      {#if onQuickAdd && settings.design !== 'viola'}
         <button class="quick-add-card" onclick={onQuickAdd}>
           + {t.add}
         </button>
@@ -1098,10 +1126,11 @@ let pages = $derived(getPages());
     .page-chrome {
       position: relative;
       flex: 0 0 auto;
-      align-items: flex-end;
-      min-height: calc(235px + env(safe-area-inset-top, 0px));
+      align-items: center;
+      min-height: calc(116px + env(safe-area-inset-top, 0px));
       margin: 0 calc(-1 * var(--page-gutter));
-      padding: calc(80px + env(safe-area-inset-top, 0px)) 23px 30px;
+      padding: env(safe-area-inset-top, 0px) 20px 0;
+      box-sizing: border-box;
       background: #4c231a var(--station-photo) center 42% / cover;
       color: #fff4e7;
       isolation: isolate;
@@ -1114,9 +1143,6 @@ let pages = $derived(getPages());
       background: linear-gradient(180deg, #291509a6, #391c1166 40%, #421c1aa6);
     }
     .hero-brand {
-      position: absolute;
-      top: calc(19px + env(safe-area-inset-top, 0px));
-      left: 23px;
       display: flex;
       align-items: center;
       gap: 7px;
@@ -1125,38 +1151,28 @@ let pages = $derived(getPages());
       letter-spacing: -.04em;
     }
     .hero-brand svg { width: 24px; height: 24px; }
-    .hero-copy { width: 100%; min-width: 0; }
-    .page-title {
-      color: #fff4e7;
-      font-family: inherit;
-      font-size: 31px;
-      font-weight: 500;
-      letter-spacing: -.035em;
-      line-height: 1.02;
-    }
-    .page-title span { color: #ffc391; }
-    .hero-copy > p { margin-top: 8px; color: #fff2df; font-size: 12px; }
-    .hero-page-tabs { display: flex; gap: 6px; margin-top: 16px; overflow-x: auto; scrollbar-width: none; }
+    .hero-page-tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; }
     .hero-page-tabs button {
       flex: 0 0 auto;
-      min-height: 38px;
+      min-height: 44px;
       max-width: 180px;
       overflow: hidden;
-      padding: 0 15px;
-      border: 0;
+      padding: 0 14px;
+      border: 1px solid var(--border);
       border-radius: 99px;
-      background: #311c1373;
-      color: #fff4e7;
+      background: var(--surface);
+      color: var(--text-secondary);
       font: inherit;
-      font-size: 12px;
+      font-size: 13px;
       text-overflow: ellipsis;
       white-space: nowrap;
       cursor: pointer;
     }
-    .hero-page-tabs button.current { background: #fff6ea; color: #38291f; }
-    .hero-add-page { width: 38px; padding: 0 !important; }
-    .hero-add-page svg { width: 16px; height: 16px; }
-    .header-actions { position: absolute; top: calc(13px + env(safe-area-inset-top, 0px)); right: 18px; gap: 4px; }
+    .hero-page-tabs button.current { background: var(--accent-subtle); color: var(--text); border-color: var(--accent); }
+    .header-actions { position: static; gap: 5px; }
+    .home-board-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 54px; margin-top: 12px; }
+    .home-board-heading h1 { margin: 0; font-size: clamp(22px, 5.8vw, 29px); line-height: 1.15; font-weight: 700; letter-spacing: -.035em; overflow-wrap: anywhere; }
+    .home-quick-add { min-height: 44px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 99px; padding: 0 13px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
     .header-icon-btn { width: 44px; height: 44px; margin: 0; border-radius: 50%; background: #fff2dd26; color: #fff4e7; }
     .sl-ticket-btn .sl-logo { filter: grayscale(1) brightness(0) invert(1); }
     .hero-tools { position: relative; }
@@ -1166,19 +1182,23 @@ let pages = $derived(getPages());
     .hero-tools-menu { position: absolute; z-index: 5; top: 50px; right: 0; display: grid; min-width: 180px; padding: 6px; border-radius: 16px; background: var(--surface-elevated); box-shadow: 0 8px 25px #00000030; }
     .hero-tools-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
     .hero-tools-menu svg { width: 20px; height: 20px; }
-    .card-list { flex: 0 0 auto; overflow: visible; padding-top: 16px; padding-bottom: 24px; }
-    .content-section-heading { margin-top: 8px; }
+    .card-list { flex: 0 0 auto; overflow: visible; padding-top: 2px; padding-bottom: 12px; }
+    .content-section { gap: 0; }
+    .content-section-heading { margin: 3px 0 6px; }
+    .section-heading-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .section-label { padding: 12px 0 3px; color: var(--text-secondary); }
+    :global(.departure-card.compact + .departure-card.compact) { border-top: 1px solid var(--border); }
+    .section-label + :global(.departure-card.compact) { border-top: 1px solid var(--border); }
+    .home-quick-add:hover { background: var(--surface-hover); }
     > :global(.notice-bar) { margin-top: 12px; }
     .photo-credit { display: block; width: fit-content; margin-top: 18px; color: var(--text-muted); font-size: 9px; text-underline-offset: 3px; }
     @media (hover: hover) {
       .header-icon-btn:hover, .hero-tools > summary:hover { background: #fff2dd45; }
       .hero-tools-menu button:hover { background: var(--surface-hover); }
-      .hero-page-tabs button:not(.current):hover { background: #311c13a0; }
+      .hero-page-tabs button:not(.current):hover { background: var(--surface-hover); }
     }
     @media (min-width: 768px) {
-      .page-chrome { min-height: 270px; padding-left: 32px; background-position: center 45%; }
-      .hero-brand { left: 32px; }
-      .page-title { font-size: 38px; }
+      .page-chrome { min-height: 138px; padding-inline: 32px; background-position: center 45%; }
       .card-list { display: grid; }
     }
   }
