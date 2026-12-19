@@ -58,6 +58,11 @@ test('from saved departure: ticket, ordered stops, press to highlight, back to c
   await expect(dialog.getByText('Approximate route')).toHaveCount(0);
   await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+/);
   await expect(dialog.getByRole('button', { name: 'Between', exact: true })).toHaveCount(1);
+  await expect.poll(async () => {
+    const label = await dialog.getByRole('button', { name: 'Gärdet', exact: true }).locator('.trip-pin-label').boundingBox();
+    const drawer = await dialog.locator('.trip-drawer').boundingBox();
+    return !!label && !!drawer && label.y + label.height <= drawer.y;
+  }).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('departure-ticket.png') });
 
   const handle = dialog.locator('.drawer-handle');

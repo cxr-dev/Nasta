@@ -102,7 +102,7 @@
       {#key mapAttempt}
         <NearbyMap active center={center} location={noLocation} showLocationMarker={false} stops={mapStops}
           route={points} routeGeometry={result?.geometry ?? []} routeDetail
-          routeApproximate={result?.kind === 'approximate'} routeBottomFraction={.35}
+          routeApproximate={result?.kind === 'approximate'} routeBottomFraction={.41}
           selectedId={String(selected)} interactionMode="fullscreen" {resetViewToken} {focusStop}
           label={t.tripRouteMap} onSelectStop={(stop) => selectStop(Number(stop.id), false)}
           onReady={() => { mapReady = true; }} onFatalError={() => { mapFailed = true; mapReady = false; }} />

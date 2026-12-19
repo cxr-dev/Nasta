@@ -465,7 +465,7 @@
         const bounds = new maplibregl.LngLatBounds();
         for (const [lat, lon] of routeCoords) bounds.extend([lon, lat]);
         const padding = routeBottomFraction && host
-          ? { top: 84, left: 30, right: 30, bottom: Math.round(host.clientHeight * routeBottomFraction) }
+          ? { top: 106, left: 30, right: 30, bottom: Math.round(host.clientHeight * routeBottomFraction) }
           : 36;
         map.fitBounds(bounds, { padding, maxZoom: 15.5, ...(routeDetail ? { duration: 0 } : {}) });
       } else {
