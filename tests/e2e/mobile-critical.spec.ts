@@ -153,21 +153,24 @@ test.describe("mobile critical commuter flow", () => {
     await page.clock.fastForward(1_000);
     await expect(page.getByRole("heading", { name: "First page" })).toBeVisible();
 
-    const journeyCard = ".page-slot:not(.page-slot-preview) .journey-card .card-main";
-    await expect(page.locator(journeyCard)).toHaveCSS("touch-action", "manipulation");
-    await emitTouch("touchstart", 200, 300, journeyCard);
-    await emitTouch("touchmove", 204, 410, journeyCard);
-    await emitTouch("touchend", 204, 430, journeyCard);
+    await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Journeys', exact: true }).click();
+    const journeyRow = ".journeys-page .journey-row";
+    await expect(page.locator(journeyRow)).toBeVisible();
+    await emitTouch("touchstart", 200, 300, journeyRow);
+    await emitTouch("touchmove", 204, 410, journeyRow);
+    await emitTouch("touchend", 204, 430, journeyRow);
     await page.clock.fastForward(1_000);
+    await expect(page.getByRole("heading", { name: "Journeys", exact: true })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Departures', exact: true }).click();
     await expect(page.getByRole("heading", { name: "First page" })).toBeVisible();
 
     await page.locator(activeCard).click();
     await expect(page.locator(activeCard)).toHaveAttribute("aria-expanded", "true");
     await page.locator(activeCard).click();
 
-    await emitTouch("touchstart", 300, 300, journeyCard);
-    await emitTouch("touchmove", 170, 304, journeyCard);
-    await emitTouch("touchend", 60, 304, journeyCard);
+    await emitTouch("touchstart", 300, 300, activeCard);
+    await emitTouch("touchmove", 170, 304, activeCard);
+    await emitTouch("touchend", 60, 304, activeCard);
     await page.clock.fastForward(1_000);
     await expect(page.getByRole("heading", { name: "Second page" })).toBeVisible();
 

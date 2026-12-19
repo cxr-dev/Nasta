@@ -46,6 +46,8 @@
     availableModes = ['beer', 'wineCocktail', 'events'] as TabKey[],
     defaultMode = 'beer' as TabKey,
     onClose = () => {},
+    embedded = false,
+    onModeChange = (_mode: TabKey) => {},
   }: {
     lat: number;
     lon: number;
@@ -54,9 +56,12 @@
     availableModes?: TabKey[];
     defaultMode?: TabKey;
     onClose?: () => void;
+    embedded?: boolean;
+    onModeChange?: (mode: TabKey) => void;
   } = $props();
 
   let activeTab = $state<TabKey>('beer');
+  const tabPrefix = $props.id();
   let activeVenueFilter = $state<VenueFilter>('all');
   let imageInfoOpenId = $state<string | null>(null);
   let failedEventImageIds = $state<Set<string>>(new Set());
@@ -153,6 +158,7 @@
 
   function selectTab(tab: TabKey) {
     activeTab = tab;
+    onModeChange(tab);
     void loadMode(tab);
     if (tab !== 'events' && availableModes.includes('wineCocktail')) void loadMode('wineCocktail');
   }
@@ -304,7 +310,7 @@
   let railEl = $state<HTMLElement | undefined>();
 
   $effect(() => {
-    if (!railEl || displayItems.length === 0) return;
+    if (embedded || !railEl || displayItems.length === 0) return;
     const cards = railEl.querySelectorAll('.card');
     if (cards.length === 0) return;
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -319,7 +325,7 @@
     void loadMode(activeTab);
     if (activeTab !== 'events' && availableModes.includes('wineCocktail')) void loadMode('wineCocktail');
     for (const mode of availableModes) {
-      if (mode === activeTab) continue;
+      if (embedded || mode === activeTab) continue;
       void prefetchFeatureDiscovery({ lat, lon, mode }).catch(() => {});
     }
     try {
@@ -342,13 +348,14 @@
   }
 
   let tabLabel = $derived<Record<TabKey, string>>({
-    beer: t.afterwork,
+    beer: embedded ? (locale === 'sv' ? 'Ställen' : 'Venues') : t.afterwork,
     wineCocktail: t.wineCocktails,
     events: t.events,
   });
 </script>
 
-<div class="sheet-shell">
+<div class="sheet-shell" class:embedded>
+  {#if !embedded}
   <div class="sheet-handle"></div>
 
   <header class="sheet-header">
@@ -361,6 +368,7 @@
     </div>
     <SurfaceControl kind="close" label={t.closeDiscovery} onclick={closeAndAbort} />
   </header>
+  {/if}
 
   <div class="tabs" role="tablist" aria-label={t.featureMode}>
     {#each discoveryModes as tab (tab)}
@@ -370,7 +378,7 @@
         class="tab-btn"
         class:active={activeTab === tab}
         aria-selected={activeTab === tab}
-        id="feature-tab-{tab}"
+        id="{tabPrefix}-{tab}"
         onclick={() => selectTab(tab)}
       >
         {tabLabel[tab]}
@@ -434,7 +442,10 @@
     {/if}
   {/if}
 
-  <div class="list" role="tabpanel" aria-labelledby="feature-tab-{activeTab}" bind:this={railEl}>
+  {#if embedded && activeTab !== 'events' && displayItems.length > 0}
+    <div class="nearby-heading"><h2>{locale === 'sv' ? 'Nära ditt val' : 'Near your chosen area'}</h2><span>{t.sortByDistance}</span></div>
+  {/if}
+  <div class="list" role="tabpanel" aria-labelledby="{tabPrefix}-{activeTab}" bind:this={railEl}>
     {#if currentItems.error && !currentItems.loading && displayItems.length === 0}
       <div class="error-card">
         <p class="error-text">{currentItems.error}</p>
@@ -466,6 +477,37 @@
           {@const venSun = venue.lat !== undefined && venue.lon !== undefined ? getSunPosition(venue.lat, venue.lon) : null}
           {@const media = venueMedia.get(venue.id)}
           <article class="card" style={`--index:${index}`}>
+            {#if embedded}
+              {@const wine = venue.isSpecificWine || venue._classified === 'wine'}
+              {@const cocktail = venue.isSpecificCocktail || venue._classified === 'cocktail'}
+              <details class="venue-glance">
+                <summary>
+                  <span class="venue-icon" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      {#if wine}<path d="M8 3h8l1 5a5 5 0 0 1-10 0Zm4 10v7m-4 0h8M8 8h8"/>
+                      {:else if cocktail}<path d="M4 5h16l-8 8Zm8 8v6m-4 0h8M15 5l3-3"/>
+                      {:else}<path d="M6 6h11v14H6zM17 8h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M9 10v6m4-6v6"/>{/if}
+                    </svg>
+                  </span>
+                  <span class="glance-copy">
+                    <strong>{venue.name}</strong>
+                    <small>{wine ? t.wineLabel : cocktail ? t.cocktailLabel : t.beer}{#if venue.distance !== undefined} · {venue.distance < 1000 ? `${Math.round(venue.distance)} m` : `${(venue.distance / 1000).toFixed(1)} km`}{/if}</small>
+                  </span>
+                  <svg class="glance-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </summary>
+                <div class="glance-detail">
+                  {#if venue.address}<span>{venue.address}</span>{/if}
+                  {#if openState?.statusText}<span class="open-status {openState.statusClass}">{openState.statusText}</span>{/if}
+                  {#if venue.rawPrice !== undefined}<span>{venue.drinkName ? venue.drinkName + ' · ' : ''}{venue.rawPrice} kr</span>{/if}
+                  {#if venue.happyHourPrice != null}<span>{t.happyHour} · {venue.happyHourPrice} kr</span>{/if}
+                  {#if venue.hasOutdoorSeating}<span>{t.outdoorSeating}</span>{/if}
+                  {#if venue.lat !== undefined && venue.lon !== undefined}
+                    {@const vLat = venue.lat}{@const vLon = venue.lon}
+                    <button type="button" class="action-btn" onclick={() => openMapsAt(vLat, vLon, venue.name)}>{t.openInMaps}</button>
+                  {/if}
+                </div>
+              </details>
+            {:else}
             {#if media}
               <div class="card-media venue-media" class:mood-media={media.kind === 'mood'}>
               {#if media.kind === 'venue'}
@@ -570,6 +612,7 @@
                 </button>
               </div>
             {/if}
+            {/if}
           </article>
         {:else}
           {@const event = item as EventItem}
@@ -649,6 +692,22 @@
 </div>
 
 <style>
+  .embedded { overflow: visible; }
+  .embedded .list { overflow: visible; gap: 7px; }
+  .embedded .tab-btn { min-height: 44px; }
+  .embedded .filter-chip { min-height: 40px; }
+  .embedded .card:has(.venue-glance) { padding: 0; }
+  .nearby-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .nearby-heading h2 { margin: 0; font-size: 1.15rem; }
+  .nearby-heading span, .glance-copy small, .glance-detail { color: var(--text-secondary); font-size: .8rem; }
+  .venue-glance summary { list-style: none; display: flex; align-items: center; gap: .65rem; min-height: 3.6rem; padding: .45rem .65rem; cursor: pointer; }
+  .venue-glance summary::-webkit-details-marker { display: none; }
+  .venue-glance summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-md); }
+  .venue-glance[open] .glance-chevron { transform: rotate(90deg); }
+  .venue-icon { width: 2.1rem; height: 2.1rem; flex-shrink: 0; display: grid; place-items: center; color: var(--accent); background: var(--accent-subtle); border-radius: var(--radius-md); }
+  .glance-copy { display: grid; gap: 2px; flex: 1; }
+  .glance-detail { display: grid; justify-items: start; gap: .5rem; padding: .25rem .75rem .75rem; }
+
   .sheet-shell {
     flex: 1;
     display: flex;

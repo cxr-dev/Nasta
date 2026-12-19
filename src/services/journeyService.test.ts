@@ -160,6 +160,10 @@ describe('journey connection parsing', () => {
 
     const [journey] = await searchJourneys({ origin: 'Home', dest: 'Work', originCoord: [59.33, 18.06], destCoord: [59.34, 18.07] });
     expect(journey.totalDurationMin).toBe(43);
+    for (const leg of journey.legs) {
+      expect(leg).not.toHaveProperty("platformPosition");
+      expect(leg).not.toHaveProperty("platformAdvice");
+    }
     expect(journey.connections).toEqual(expect.arrayContaining([
       expect.objectContaining({ beforeLegIndex: 0, kind: 'walk', durationMin: 5 }),
       expect.objectContaining({ beforeLegIndex: 1, kind: 'transfer', durationMin: 5 }),

@@ -16,14 +16,12 @@
     userLocation,
     locationRequestInFlight,
     walkingEtaEnabled,
-    openFeatureSheet,
     t,
   }: {
     segment: Segment;
     userLocation: [number, number] | null;
     locationRequestInFlight: boolean;
     walkingEtaEnabled: boolean;
-    openFeatureSheet?: ((segment: Segment) => void) | null;
     t: Record<string, string>;
   } = $props();
 
@@ -143,19 +141,6 @@
     </div>
 
     <div class="journey-actions">
-      {#if openFeatureSheet}
-        <button
-          type="button"
-          class="map-link map-link-primary"
-          onclick={() => openFeatureSheet(segment)}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/>
-            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" stroke-linejoin="round"/>
-          </svg>
-          {t.discoverNearby}
-        </button>
-      {/if}
 
       <button
         type="button"
@@ -254,16 +239,6 @@
   }
   .map-link:active { transform: scale(0.985); }
   .map-link svg { width: 16px; height: 16px; }
-  .map-link-primary {
-    background: var(--accent);
-    border-color: transparent;
-    color: var(--text-on-accent, #fff);
-    flex: 1 1 auto;
-  }
-  .map-link-primary:active {
-    transform: scale(0.96);
-    background: color-mix(in oklch, var(--accent) 85%, #000);
-  }
   .map-link-secondary {
     color: var(--text-secondary);
     background: transparent;

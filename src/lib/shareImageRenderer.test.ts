@@ -144,13 +144,14 @@ describe('arcToCubic', () => {
 describe('renderShareImage', () => {
   it('renders a journey card to a blob via an injected canvas', async () => {
     const calls: string[] = [];
+    const text: string[] = [];
     const ctxStub = {
       fillStyle: '',
       strokeStyle: '',
       lineWidth: 1,
       font: '',
       textBaseline: '',
-      fillText: () => calls.push('fillText'),
+      fillText: (value: string) => { calls.push('fillText'); text.push(value); },
       fillRect: () => calls.push('fillRect'),
       beginPath: () => calls.push('beginPath'),
       moveTo: () => calls.push('moveTo'),
@@ -229,6 +230,7 @@ describe('renderShareImage', () => {
     expect(result).toBe(blob);
     expect(calls).toContain('fillText');
     expect(calls).toContain('arcTo');
+    expect(text).not.toContain('Mitten');
   });
 
   it('returns null when canvas creation fails', async () => {

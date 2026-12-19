@@ -399,18 +399,21 @@ test.describe("JourneyCard for multi-leg journeys", () => {
     await page.goto("/Nasta/", { waitUntil: "domcontentloaded" });
     await disableAnimations(page);
 
+    await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Journeys", exact: true }).click();
+    await page.locator(".journey-row").filter({ hasText: "Mörby centrum" }).click();
+    await page.getByText("Full journey", { exact: true }).click();
     // JourneyCard should render (article.journey-card)
     const journeyCard = page.locator("article.journey-card");
     await expect(journeyCard).toBeVisible({ timeout: 15000 });
 
     // Should show destination label
-    await expect(journeyCard.locator(".dest-label")).toContainText("Mörby centrum");
+    await expect(page.getByTestId("journeys-page").getByRole("heading", { name: "To Mörby centrum" })).toBeVisible();
 
     // Should show duration
-    await expect(journeyCard.locator(".duration")).toContainText("25 min");
+    await expect(journeyCard.locator(".journey-detail-summary")).toContainText("25 min");
 
     // Should show transfers
-    await expect(journeyCard.locator(".transfers")).toContainText("1 transfer");
+    await expect(journeyCard.locator(".journey-detail-summary")).toContainText(/1\s*change/i);
 
     // Regular departure card should NOT be rendered for this segment
     const departureCard = page.getByTestId("segment-row");
@@ -511,10 +514,13 @@ test.describe("JourneyCard for multi-leg journeys", () => {
     await page.goto("/Nasta/", { waitUntil: "domcontentloaded" });
     await disableAnimations(page);
 
+    await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Journeys", exact: true }).click();
+    await page.locator(".journey-row").filter({ hasText: "Mörby centrum" }).click();
+    await page.getByText("Full journey", { exact: true }).click();
     const journeyCard = page.locator("article.journey-card");
     await expect(journeyCard).toBeVisible({ timeout: 15000 });
-    await expect(journeyCard.locator(".transfers")).toContainText("Direct", { timeout: 15000 });
-    await expect(journeyCard.locator(".duration")).toContainText("25 min");
+    await expect(journeyCard.locator(".journey-detail-summary")).toContainText(/0\s*change/i, { timeout: 15000 });
+    await expect(journeyCard.locator(".journey-detail-summary")).toContainText("25 min");
   });
 
   test("renders DepartureRow when segment has no journeyMeta", async ({ page }) => {
@@ -695,7 +701,7 @@ test.describe("Station grouping C2 layout", () => {
     }
   });
 
-  test("splits tablet width when departures and journeys both exist", async ({ page }) => {
+  test("keeps departures and saved journeys in separate destinations across viewport widths", async ({ page }) => {
     await page.route("**/*.integration.sl.se/**", mockSlApi);
 
     const now = Date.now();
@@ -756,55 +762,19 @@ test.describe("Station grouping C2 layout", () => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.goto("/Nasta/", { waitUntil: "domcontentloaded" });
     await disableAnimations(page);
-    const sections = page.getByTestId("content-section");
-    await expect(sections).toHaveCount(2, { timeout: 15000 });
-
-    const departureSectionLocator = sections.filter({ has: page.getByRole("heading", { name: /departures|avgångar/i }) });
-    const journeySectionLocator = sections.filter({ has: page.getByRole("heading", { name: /journeys|resor/i }) });
-    const departureSection = await departureSectionLocator.boundingBox();
-    const journeySection = await journeySectionLocator.boundingBox();
-    const departureCard = await page.getByTestId("segment-row").boundingBox();
-    const journeyCard = await page.locator(".journey-card").boundingBox();
-    expect(departureSection).not.toBeNull();
-    expect(journeySection).not.toBeNull();
-    expect(Math.abs(departureSection!.width - journeySection!.width)).toBeLessThan(1);
-    expect(departureSection!.x).toBeLessThan(journeySection!.x);
-    expect(departureCard).not.toBeNull();
-    expect(journeyCard).not.toBeNull();
-    expect(departureCard!.x).toBeLessThan(journeyCard!.x);
-    expect(Math.abs(departureCard!.width - journeyCard!.width)).toBeLessThan(1);
-
-    const departureToggle = page
-      .getByTestId("segment-row")
-      .getByRole("button", { name: /14 T-Centralen.*Mörby/i });
-    await departureToggle.click();
-    await expect(departureToggle).toHaveAttribute("aria-expanded", "true");
-    await expect
-      .poll(async () => {
-        const [departure, journey] = await Promise.all([departureSectionLocator.boundingBox(), journeySectionLocator.boundingBox()]);
-        return departure && journey ? Math.abs(departure.height - journey.height) : Number.POSITIVE_INFINITY;
-      })
-      .toBeLessThan(1);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(sections).toHaveCount(2, { timeout: 10000 });
-    const mobileDeparture = await departureSectionLocator.boundingBox();
-    const mobileJourney = await journeySectionLocator.boundingBox();
-    expect(mobileDeparture).not.toBeNull();
-    expect(mobileJourney).not.toBeNull();
-    expect(Math.abs(mobileDeparture!.x - mobileJourney!.x)).toBeLessThan(1);
-    expect(mobileJourney!.y).toBeGreaterThan(mobileDeparture!.y + mobileDeparture!.height);
-
-    for (const width of [360, 412]) {
+    for (const width of [820, 390, 360, 412]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(sections).toHaveCount(2, { timeout: 10000 });
-      const card = await page.getByTestId("segment-row").boundingBox();
-      expect(card).not.toBeNull();
-      expect(card!.x).toBeGreaterThanOrEqual(0);
-      expect(card!.x + card!.width).toBeLessThanOrEqual(width);
+      const dock = page.getByRole("navigation", { name: "Page navigation" });
+      await expect(page.getByTestId("segment-row")).toBeVisible();
+      await expect(page.locator(".journey-row")).not.toBeVisible();
+      const bounds = await page.getByTestId("segment-row").boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      await dock.getByRole("button", { name: "Journeys", exact: true }).click();
+      await expect(page.locator(".journey-row")).toContainText("Skarpnäck");
+      await dock.getByRole("button", { name: "Departures", exact: true }).click();
     }
+
   });
 
   test("shows normal layout when grouping mode is not station", async ({ page }) => {

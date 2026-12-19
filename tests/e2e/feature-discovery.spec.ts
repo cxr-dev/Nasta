@@ -5,21 +5,16 @@ let venueRequestCount = 0;
 let eventRequestCount = 0;
 
 async function openFeatureDiscovery(page: Page): Promise<Locator> {
-  const segmentRow = page.getByTestId("segment-row").first();
-  await expect(segmentRow).toBeVisible({ timeout: 15000 });
-  await expect(segmentRow.getByTestId("countdown-minutes")).toBeVisible({ timeout: 15000 });
-  await segmentRow.getByRole("button").click();
-
-  const nearbyButton = page.getByRole("button", { name: /Discover nearby/i });
-  await expect(nearbyButton).toBeVisible({ timeout: 10000 });
-  await nearbyButton.click();
-
-  const sheet = page.getByRole("dialog");
-  await expect(sheet).toBeVisible({ timeout: 10000 });
-  return sheet;
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Explore", exact: true }).click();
+  const view = page.getByTestId("discover-page");
+  await expect(view).toBeVisible({ timeout: 10000 });
+  await view.getByRole("button", { name: /Choose area/i }).click();
+  await view.getByRole("searchbox").fill("Lindarängsvägen");
+  await view.getByRole("button", { name: "Lindarängsvägen", exact: true }).click();
+  return view;
 }
 
-test.describe("feature discovery sheet", () => {
+test.describe("Explore tab", () => {
   test.beforeEach(async ({ page }, testInfo) => {
     const unavailable = testInfo.title.includes("Overpass is unavailable");
     venueRequestCount = 0;
@@ -59,7 +54,7 @@ test.describe("feature discovery sheet", () => {
           enabledTransportTypes: ["bus", "train", "metro", "boat"],
           walkingEtaEnabled: true,
           afterworkVenuesEnabled: true,
-          afterworkStartHour: 17,
+          afterworkStartHour: 23,
           afterworkTypes: ["beer", "wine", "cocktail"],
           eventsEnabled: true,
         }),
@@ -102,6 +97,13 @@ test.describe("feature discovery sheet", () => {
     }, { nowIso: fixedNowIso, unavailable });
 
     await page.route("**/*.integration.sl.se/**", async (route) => {
+      if (new URL(route.request().url()).pathname.endsWith("/stop-finder")) {
+        await route.fulfill({status: 200, json: { locations: [{
+          id: "9091001000000100", name: "Lindarängsvägen", type: "stop",
+          coord: unavailable ? [59.347, 18.098] : [59.3293, 18.0686],
+        }] }});
+        return;
+      }
       await route.fulfill({
         status: 200,
         headers: {
@@ -251,14 +253,14 @@ test.describe("feature discovery sheet", () => {
     });
   });
 
-  test("opens the feature discovery sheet when nearby button is clicked", async ({
+  test("opens the Explore tab and shows venues even before the former afterwork hour", async ({
     page,
   }) => {
     const sheet = await openFeatureDiscovery(page);
 
-    await expect(sheet.getByRole("tab", { name: /Afterwork|Efter jobbet/i })).toBeVisible();
+    await expect(sheet.getByRole("tab", { name: /Venues/i })).toBeVisible();
 
-    await expect(sheet.getByRole("heading", { name: "Tap Room" })).toBeVisible({
+    await expect(sheet.getByText("Tap Room", { exact: true })).toBeVisible({
       timeout: 10000,
     });
   });
@@ -267,9 +269,9 @@ test.describe("feature discovery sheet", () => {
     page,
   }) => {
     const sheet = await openFeatureDiscovery(page);
-    const afterworkTab = sheet.getByRole("tab", { name: /Afterwork|Efter jobbet/i });
+    const afterworkTab = sheet.getByRole("tab", { name: /Venues/i });
     await expect(afterworkTab).toHaveAttribute("aria-selected", "true");
-    await expect(sheet.getByRole("heading", { name: "Tap Room" })).toBeVisible({ timeout: 10000 });
+    await expect(sheet.getByText("Tap Room", { exact: true })).toBeVisible({ timeout: 10000 });
 
     const eventsTab = sheet.getByRole("tab", { name: /Events/i });
     await eventsTab.click();
@@ -280,30 +282,33 @@ test.describe("feature discovery sheet", () => {
   test("loads a venue from the new provider with a fresh browser session", { tag: "@mobile-core" }, async ({ page }) => {
     const sheet = await openFeatureDiscovery(page);
     await sheet.getByRole("button", { name: /Wine.*Cocktail/i }).click();
-    await expect(sheet.getByRole("heading", { name: "Quay Wine Bar" })).toBeVisible();
+    await expect(sheet.getByText("Quay Wine Bar", { exact: true })).toBeVisible();
   });
 
   test("shows real local wine and cocktail bars when Overpass is unavailable", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }) => {
     const sheet = await openFeatureDiscovery(page);
     await sheet.getByRole("button", { name: /Wine.*Cocktail/i }).click();
-    await expect(sheet.getByRole("heading", { name: "Uva Vinbar" })).toBeVisible({ timeout: 2500 });
-    await expect(sheet.getByRole("heading", { name: "Stjärtilleriet" })).toBeVisible();
-    await expect(sheet.getByRole("heading", { name: "Tap Room" })).toHaveCount(0);
+    await expect(sheet.getByText("Uva Vinbar", { exact: true })).toBeVisible({ timeout: 2500 });
+    await expect(sheet.getByText("Stjärtilleriet", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Tap Room", { exact: true })).toHaveCount(0);
     await expect(sheet.locator(".error-card")).toHaveCount(0);
   });
 
-  test("prefetches discovery data while collapsed and reuses it on repeated opens", async ({ page }) => {
+  test("loads only the active discovery modes and retains the chosen area after returning", async ({ page }) => {
+    const dock = page.getByRole("navigation", { name: "Page navigation" });
     await expect(page.getByTestId("segment-row").first()).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => venueRequestCount).toBeGreaterThan(0);
-    await expect.poll(() => eventRequestCount).toBeGreaterThan(0);
-
-    const venueRequestsBeforeOpen = venueRequestCount;
-    const eventRequestsBeforeOpen = eventRequestCount;
+    expect(venueRequestCount).toBe(0);
+    expect(eventRequestCount).toBe(0);
     const sheet = await openFeatureDiscovery(page);
-    await expect(sheet.getByRole("heading", { name: "Tap Room" })).toBeVisible({ timeout: 10000 });
-    await expect(sheet.locator(".skeleton-list")).toHaveCount(0);
-    expect(venueRequestCount).toBe(venueRequestsBeforeOpen);
-    expect(eventRequestCount).toBe(eventRequestsBeforeOpen);
+    await expect(sheet.getByText("Tap Room", { exact: true })).toBeVisible({ timeout: 10000 });
+    const venueRequests = venueRequestCount;
+    expect(venueRequests).toBeGreaterThan(0);
+    expect(eventRequestCount).toBe(0);
+    await dock.getByRole("button", { name: "Departures", exact: true }).click();
+    await expect(sheet).not.toBeVisible();
+    await dock.getByRole("button", { name: "Explore", exact: true }).click();
+    await expect(sheet.getByText("Tap Room", { exact: true })).toBeVisible();
+    expect(venueRequestCount).toBe(venueRequests);
   });
 
   test("renders a fixed local editorial event visual without an external image request", async ({ page }) => {

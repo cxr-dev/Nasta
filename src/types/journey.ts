@@ -3,6 +3,20 @@ import type { TransportType } from './page';
 /** Front/middle/back position on a platform relative to train direction. */
 export type PlatformPosition = 'front' | 'middle' | 'back';
 
+/** Opaque IDs for one reviewed alighting context. No stop names or bearings. */
+export interface PlatformAdviceContext {
+  stationId: string;
+  platformId: string;
+  line: string;
+  directionId: string;
+  kind: 'exit' | 'transfer';
+  targetId: string;
+}
+
+/** Store only the matching context; presentation is revalidated against current evidence. */
+export type PlatformAdvice = PlatformAdviceContext;
+
+
 /** A single leg of a journey: one vehicle segment with boarding/alighting stops. */
 export interface JourneyLeg {
   /** Origin stop name */
@@ -35,8 +49,9 @@ export interface JourneyLeg {
   durationMin: number;
   /** Ordered intermediate stops when supplied by the planner. */
   stops?: string[];
-  /** Where to stand on the platform for optimal exit */
-  platformPosition: PlatformPosition;
+  /** Deprecated field in saved trips. Never present it as advice. */
+  platformPosition?: PlatformPosition;
+  platformAdvice?: PlatformAdvice;
 }
 
 /** A walking or interchange interval placed before a transit leg. */

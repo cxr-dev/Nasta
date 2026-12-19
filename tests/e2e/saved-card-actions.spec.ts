@@ -118,28 +118,21 @@ async function prepare(
   await expect(page.locator(".departure-card")).toBeVisible({ timeout: 15000 });
 }
 
+async function openJourneys(page: Page) {
+  await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Journeys", exact: true }).click();
+}
+
 async function expectJourneyActionsOnRight(page: Page) {
-  const card = page.locator(".journey-card");
-  await card.locator(".card-main").click();
-
-  const share = card.getByRole("button", { name: "Share journey" });
-  const more = card.getByRole("button", { name: /more actions/i });
-  await expect(share).toBeVisible();
+  await openJourneys(page);
+  const row = page.locator(".journey-row-wrap");
+  const more = row.getByRole("button", { name: /more actions/i });
   await expect(more).toBeVisible();
-
-  const [cardBox, shareBox, moreBox] = await Promise.all([
-    card.boundingBox(),
-    share.boundingBox(),
-    more.boundingBox(),
-  ]);
-  expect(cardBox).not.toBeNull();
-  expect(shareBox).not.toBeNull();
-  expect(moreBox).not.toBeNull();
-
-  const cardRight = cardBox!.x + cardBox!.width;
-  expect(shareBox!.x).toBeGreaterThanOrEqual(cardBox!.x + cardBox!.width / 2);
-  expect(moreBox!.x).toBeGreaterThan(shareBox!.x);
-  expect(moreBox!.x + moreBox!.width).toBeLessThanOrEqual(cardRight + 1);
+  const bounds = (await row.boundingBox())!;
+  const action = (await more.boundingBox())!;
+  expect(action.x).toBeGreaterThan(bounds.x + bounds.width / 2);
+  await more.click();
+  const sheet = page.locator(".sheet.saved-card-actions-sheet");
+  await expect(sheet.getByRole("button", { name: "Share journey", exact: true })).toBeVisible();
 }
 
 test.describe("saved card contextual actions", () => {
@@ -147,7 +140,7 @@ test.describe("saved card contextual actions", () => {
     ["phone", { width: 390, height: 844 }],
     ["tablet", { width: 768, height: 1024 }],
   ] as const) {
-    test(`keeps journey Share and More grouped on the right at ${name} size`, async ({ page }) => {
+    test(`keeps journey More on the right with Share in the same menu at ${name} size`, async ({ page }) => {
       await prepare(page, viewport);
       await expectJourneyActionsOnRight(page);
     });
@@ -157,17 +150,16 @@ test.describe("saved card contextual actions", () => {
     page,
   }) => {
     await prepare(page, { width: 390, height: 844 });
-    const card = page.locator(".journey-card");
-    await expect(card.locator(".journey-summary-top")).toBeVisible();
-    await expect(card.locator(".timeline")).toHaveCount(0);
-    const collapsedBox = await card.boundingBox();
-    expect(collapsedBox?.height ?? 999).toBeLessThan(160);
+    await openJourneys(page);
+    const row = page.locator(".journey-row");
+    await expect(row).toBeVisible();
+    await expect(page.locator(".timeline")).toHaveCount(0);
+    expect((await row.boundingBox())!.height).toBeLessThan(160);
+    await row.click();
+    await page.getByText("Full journey", { exact: true }).click();
+    await expect(page.getByTestId("journey-route-overview")).toBeVisible();
+    await expect(page.locator(".timeline")).toBeVisible();
 
-    await card.locator(".card-main").click();
-    await expect(card.locator('[data-testid="journey-route-overview"]')).toBeVisible();
-    await expect(card.locator(".journey-detail-summary")).toBeVisible();
-    await expect(card.locator(".timeline")).toBeVisible();
-    await expect(card.locator(".journey-next-step")).toBeVisible();
   });
 
   test("uses a content-height mobile surface and clear departure identity", { tag: "@mobile-core" }, async ({
@@ -205,9 +197,9 @@ test.describe("saved card contextual actions", () => {
     await page.locator(".departure-card").getByRole("button", { name: /more actions/i }).click();
     await expect(page.locator(".sheet.saved-card-actions-sheet")).toBeVisible();
     await page.keyboard.press("Escape");
-    await page.locator(".journey-card .card-main").click();
-    await page.locator(".journey-card .more-actions-button").click();
-    const sheet = page.locator(".sheet.saved-card-actions-sheet");
+    await openJourneys(page);
+    await page.locator(".journey-row-wrap").getByRole("button", { name: /more actions/i }).click();
+    const sheet = page.locator(".sheet.saved-card-actions-sheet").filter({ hasText: "Journey to Kista centrum" });
     await expect(sheet).toBeVisible();
     await expect(sheet.locator(".action-context")).toContainText(
       "Journey to Kista centrum",
@@ -221,7 +213,7 @@ test.describe("saved card contextual actions", () => {
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(
-      page.locator(".journey-card .more-actions-button"),
+      page.locator(".journey-row-wrap").getByRole("button", { name: /more actions/i }),
     ).toBeFocused();
   });
 
@@ -300,11 +292,11 @@ test.describe("saved card contextual actions", () => {
     page,
   }) => {
     await prepare(page, { width: 1024, height: 768 });
-    await page.locator(".journey-card .card-main").click();
-    await page.locator(".journey-card .more-actions-button").click();
+    await openJourneys(page);
+    await page.locator(".journey-row-wrap").getByRole("button", { name: /more actions/i }).click();
     await page.emulateMedia({ colorScheme: "light" });
     await page.emulateMedia({ colorScheme: "dark" });
-    await expect(page.locator(".sheet.saved-card-actions-sheet")).toBeVisible();
+    await expect(page.locator(".sheet.saved-card-actions-sheet").filter({ hasText: "Journey to Kista centrum" })).toBeVisible();
   });
 });
 

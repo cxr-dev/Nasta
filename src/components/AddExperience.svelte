@@ -19,6 +19,7 @@
     mode?: 'add' | 'edit';
     editSegment?: Segment;
     editKind?: 'departure' | 'journey';
+    addIntent?: 'journey';
     onStopSelect: (
       line: string,
       lineName: string,
@@ -40,12 +41,13 @@
     mode = 'add',
     editSegment,
     editKind,
+    addIntent,
   }: Props = $props();
 
   let t = $derived(getT());
   let activeTab = $state<AddTab>('stop');
   $effect(() => {
-    if (mode === 'edit') activeTab = editKind === 'journey' ? 'route' : 'stop';
+    activeTab = (mode === 'edit' ? editKind === 'journey' : addIntent === 'journey') ? 'route' : 'stop';
   });
   let closeLabel = $derived(closeAriaLabel ?? t.closeAdd);
 
@@ -63,11 +65,11 @@
 >
   <div class="add-experience-header">
     <div class="add-experience-title-row">
-      <h2 class="add-experience-title">{mode === 'edit' ? (editKind === 'journey' ? (t.editJourney ?? 'Edit journey') : (t.editDeparture ?? 'Edit departure')) : t.addSegment}</h2>
+      <h2 class="add-experience-title">{mode === 'edit' ? (editKind === 'journey' ? (t.editJourney ?? 'Edit journey') : (t.editDeparture ?? 'Edit departure')) : addIntent === 'journey' ? t.searchJourneyTab : t.addSegment}</h2>
       <SurfaceControl kind="close" label={closeLabel} onclick={onClose} />
     </div>
 
-    {#if mode === 'add'}
+    {#if mode === 'add' && !addIntent}
     <div class="add-experience-tabs" role="tablist" aria-label={t.addSegment}>
       <button
         type="button"
@@ -123,7 +125,7 @@
     id={stopPanelId}
     class="add-experience-panel"
     role="tabpanel"
-    aria-labelledby={stopTabId}
+    aria-labelledby={mode === 'add' && !addIntent ? stopTabId : undefined}
     aria-label={t.tabStop}
     hidden={mode === 'edit' ? editKind !== 'departure' : activeTab !== 'stop'}
   >
@@ -134,7 +136,7 @@
     id={routePanelId}
     class="add-experience-panel"
     role="tabpanel"
-    aria-labelledby={routeTabId}
+    aria-labelledby={mode === 'add' && !addIntent ? routeTabId : undefined}
     aria-label={t.tabRoute}
     hidden={mode === 'edit' ? editKind !== 'journey' : activeTab !== 'route'}
   >

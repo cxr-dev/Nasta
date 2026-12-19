@@ -1,48 +1,29 @@
-import type { PlatformPosition } from '../types/journey';
-import { getBearing } from './geoBearing';
+import type { PlatformAdviceContext, PlatformPosition } from '../types/journey';
 
-/**
- * Determine optimal platform position (front/middle/back) for a journey leg.
- *
- * Heuristic: uses bearing from origin to destination combined with direction code.
- * - Trains typically face northbound (direction 1) or southbound (direction 2)
- * - Front of train = leading end in direction of travel
- * - Bearing tells us direction of travel as the crow flies
- *
- * For most SL rail lines:
- *   Northbound (bearing 0-180): front = north end of platform
- *   Southbound (bearing 180-360): front = south end of platform
- */
-export function getPlatformPosition(
-  originLat: number,
-  originLon: number,
-  destLat: number,
-  destLon: number,
-  _directionCode: number,
-): PlatformPosition {
-  const bearing = getBearing(originLat, originLon, destLat, destLon);
+export interface VerifiedPlatformAdvice extends PlatformAdviceContext {
+  position: PlatformPosition;
+  targetLabel: string;
+  sourceUrl: `https://${string}`;
+  /** Review deadline, as an ISO date (UTC). */
+  validUntil: string;
+}
 
-  // Determine general travel quadrant
-  const isNorthbound = bearing >= 315 || bearing < 135;
-  const isEastbound = bearing >= 45 && bearing < 225;
+// Each entry must independently justify the actual track, direction and target.
+// Station maps alone do not establish where the relevant train doors stop.
+const VERIFIED_CASES: readonly VerifiedPlatformAdvice[] = [];
 
-  // For trains: front end = leading end in direction of travel
-  // Platform position "front" = toward front of train
-  // For a northbound train, front is at the north end of platform
-  // For a southbound train, front is at the south end of platform
-
-  // Pseudo-random but deterministic based on bearing
-  // Use single-digit precision to create zones
-  const normalized = bearing % 360;
-
-  if (normalized < 60 || normalized > 300) {
-    // North-trending: front = north
-    return 'front';
-  } else if (normalized >= 120 && normalized <= 240) {
-    // South-trending: front = south
-    return 'back';
-  } else {
-    // East/west trending: middle is safest
-    return 'middle';
-  }
+export function findVerifiedPlatformAdvice(
+  context: Partial<PlatformAdviceContext> | null | undefined,
+  cases: readonly VerifiedPlatformAdvice[] = VERIFIED_CASES,
+  now = Date.now(),
+): VerifiedPlatformAdvice | undefined {
+  if (!context?.stationId || !context.platformId || !context.line || !context.directionId || !context.kind || !context.targetId) return;
+  const matches = cases.filter(row =>
+    row.stationId === context.stationId && row.platformId === context.platformId &&
+    row.line === context.line && row.directionId === context.directionId &&
+    row.kind === context.kind && row.targetId === context.targetId &&
+    row.targetLabel.trim() && row.sourceUrl.startsWith('https://') &&
+    Date.parse(row.validUntil) > now,
+  );
+  return matches.length === 1 ? matches[0] : undefined;
 }
