@@ -60,16 +60,25 @@ function followsLeg(
     stopDistanceMeters(start, last) + stopDistanceMeters(end, first) + 60;
 }
 
-async function findNamedPlannerStop(name: string, signal?: AbortSignal): Promise<StopFinderLocation | null> {
+async function findPlannerStops(name: string, signal?: AbortSignal): Promise<StopFinderLocation[]> {
   const url = STOP_FINDER_URL + "?name_sf=" + encodeURIComponent(name) + "&any_obj_filter_sf=2&type_sf=any";
   const response = await fetch(url, { signal });
-  if (!response.ok) return null;
+  if (!response.ok) return [];
   const json = await response.json();
-  const matches = (Array.isArray(json?.locations) ? json.locations as StopFinderLocation[] : [])
-    .filter((site) => site?.type === "stop" && typeof site.id === "string" && numericSiteGid(site.id) &&
-      canonicalStopName(site.disassembledName || site.name) === canonicalStopName(name));
-  const preferred = matches.filter((site) => site.isBest);
-  return preferred.length === 1 ? preferred[0] : matches.length === 1 ? matches[0] : null;
+  const wanted = canonicalStopName(name);
+  const candidates = (Array.isArray(json?.locations) ? json.locations as StopFinderLocation[] : [])
+    .filter((site) => site?.type === "stop" && typeof site.id === "string" && numericSiteGid(site.id));
+  const exact = candidates.filter(site => canonicalStopName(site.disassembledName || site.name) === wanted);
+  const best = exact.filter(site => site.isBest);
+  const primary = best.length === 1 ? best[0] : exact.length === 1 ? exact[0] : null;
+  if (!primary) return [];
+  // SL can group bus and rail under a headsign, while the actual terminal
+  // is a qualified site nearby, e.g. Stora Essingen (Essingetorget).
+  const qualified = candidates.filter(site => {
+    const label = canonicalStopName(site.disassembledName || site.name);
+    return label.startsWith(wanted + " (") && label.endsWith(")");
+  });
+  return [...new Map([primary, ...qualified].map(site => [site.id, site])).values()].slice(0, 3);
 }
 
 function matchDepartureLeg(
@@ -91,7 +100,7 @@ function matchDepartureLeg(
   const originName = canonicalStopName(origin.name);
   const destinationName = canonicalStopName(destination);
   if (!hasStopName(first, originName) || (leg.origin?.name && !hasStopName(leg.origin, originName))) return null;
-  const lastName = last?.parent?.disassembledName || last?.disassembledName || last?.name || '';
+  const lastName = last?.parent?.disassembledName || last?.parent?.name || last?.disassembledName || last?.name || '';
   if (!lastName || (leg.destination?.name && !hasStopName(leg.destination, canonicalStopName(lastName)))) return null;
 
   // A vehicle's headsign can differ from the physical boarding/alighting stop
@@ -147,29 +156,33 @@ export async function resolveDepartureRoute(
   if (cached) departureRouteCache.delete(key);
 
   try {
-    const [destinationSite, originSite] = await Promise.all([
-      findNamedPlannerStop(destination, signal),
-      originGid ? null : findNamedPlannerStop(origin.name, signal),
+    const [destinationSites, originSites] = await Promise.all([
+      findPlannerStops(destination, signal),
+      originGid ? [] : findPlannerStops(origin.name, signal),
     ]);
+    const originSite = originSites[0];
     const startId = originGid ?? numericSiteGid(originSite?.id ?? "");
-    const endId = numericSiteGid(destinationSite?.id ?? "");
-    if (signal?.aborted || !startId || !endId || startId === endId) return unavailable;
-    const source = { name: origin.name, coord: validCoord(origin.coord) ? origin.coord : stopCoord(originSite ?? undefined) };
-    const destinationCoord = stopCoord(destinationSite ?? undefined);
+    if (signal?.aborted || !startId) return unavailable;
+    const source = { name: origin.name, coord: validCoord(origin.coord) ? origin.coord : stopCoord(originSite) };
     for (const query of ["&max_changes=0", ""]) {
-      const journeys = await fetchTripJourneys(startId, endId, query, signal, true);
-      if (signal?.aborted) return unavailable;
       let approximate: DepartureRoute | null = null;
-      for (const journey of journeys) {
-        for (const leg of Array.isArray(journey?.legs) ? journey.legs : []) {
-          if (!leg) continue;
-          const route = matchDepartureLeg(leg, source, destination, destinationCoord, wantedLine, directionCode);
-          if (!route) continue;
-          if (route.kind === "geometry") {
-            departureRouteCache.set(key, { route, ts: Date.now() });
-            return route;
+      for (const destinationSite of destinationSites) {
+        const endId = numericSiteGid(destinationSite.id);
+        if (!endId || startId === endId) continue;
+        const journeys = await fetchTripJourneys(startId, endId, query, signal, true);
+        if (signal?.aborted) return unavailable;
+        const destinationCoord = stopCoord(destinationSite);
+        for (const journey of journeys) {
+          for (const leg of Array.isArray(journey?.legs) ? journey.legs : []) {
+            if (!leg) continue;
+            const route = matchDepartureLeg(leg, source, destination, destinationCoord, wantedLine, directionCode);
+            if (!route) continue;
+            if (route.kind === "geometry") {
+              departureRouteCache.set(key, { route, ts: Date.now() });
+              return route;
+            }
+            approximate ??= route;
           }
-          approximate ??= route;
         }
       }
       if (approximate) {

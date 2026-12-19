@@ -72,6 +72,31 @@ describe('resolveDepartureRoute', () => {
     expect(result.geometry).toEqual([from, to]);
   });
 
+  it('tries Essingetorget for line 1 and never draws a same-line trip ending early at Broparken', async () => {
+    const from = [59.342929, 18.11035] as [number, number];
+    const broparken = [59.32407, 17.994594];
+    const essingetorget = [59.320559, 17.98844];
+    const terminal = (name: string, coord: number[], stopId: string) => ({
+      ...platform(name, coord), parent: { ...platform(name, coord).parent, properties: { stopId } },
+    });
+    const legTo = (end: ReturnType<typeof terminal>, coords: number[][]) => ({
+      transportation: { disassembledName: '1', destination: { id: '18010736', name: 'Stora Essingen' } },
+      stopSequence: [platform('Östhammarsgatan', from), end], coords,
+    });
+    const first = legTo(terminal('Broparken', broparken, '18010455'), [from, broparken]);
+    const second = legTo(terminal('Essingetorget', essingetorget, '18010736'), [from, broparken, essingetorget]);
+    const fetch = planner([{ journeys: [{ legs: [first] }] }, { journeys: [{ legs: [second] }] }], [
+      { id: gid(9811), disassembledName: 'Stora Essingen', type: 'stop', isBest: true, coord: broparken },
+      { id: '9091001001001280', disassembledName: 'Stora Essingen (Essingetorget)', type: 'stop', coord: essingetorget },
+    ]);
+    const result = await resolveDepartureRoute({ id: 'sl:1175', name: 'Östhammarsgatan', coord: from }, 'Stora Essingen', '1', 1);
+    expect(result.kind).toBe('geometry');
+    expect(result.points.at(-1)?.name).toBe('Essingetorget');
+    expect(result.geometry).toEqual([from, broparken, essingetorget]);
+    expect(fetch.mock.calls.slice(1).map(([url]) => new URL(url).searchParams.get('name_destination')))
+      .toEqual([gid(9811), '9091001001001280']);
+  });
+
   it('does not re-pad a global origin id', async () => {
     const fetch = planner();
     await resolveDepartureRoute({ ...origin, id: gid(9221) }, 'Ropsten', '13', 1);
