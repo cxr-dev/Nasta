@@ -257,7 +257,7 @@
             <span><small>{t.violaTowards} {firstDeparture.destination}</small><strong>{firstDeparture.minutes <= 0 ? t.departureNow : firstDeparture.minutes}<span class="ticket-minute-unit">{firstDeparture.minutes > 0 ? ` ${t.minutesShort}` : ''}</span></strong></span>
             <time class="home-nearby-countdown">{firstDeparture.scheduledTime}</time>
           </span>
-          <span class="home-nearby-ticket-bottom"><span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="m9 21 2-6-3-3 2-4 4 1 2 4 3 1M7 21l3-6m5-2 2 8" stroke-linecap="round" stroke-linejoin="round"/></svg>{firstDeparture.minutes <= 0 ? (t.departureNow ?? 'Now') : `${settings.language === 'sv' ? 'Avgår om' : 'Leaves in'} ${firstDeparture.minutes} ${t.minutesShort ?? 'min'}`}</span><span class="ticket-stop-name">{selectedStop.name}</span><span class="home-nearby-ticket-arrow"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          <span class="home-nearby-ticket-bottom"><span><strong>{t.tripBoarding}</strong> {selectedStop.name}</span><span class="home-nearby-ticket-arrow"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
         </button>
         {#if followingDepartures.length}
           <div class="home-nearby-following" aria-label={settings.language === 'sv' ? 'Kommande avgångar' : 'Upcoming departures'}>
@@ -336,7 +336,6 @@
   .ticket-minute-unit { font-size: inherit; }
   .home-nearby-ticket-top > span:nth-of-type(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .home-nearby-line, .home-nearby-ticket-label { flex-shrink: 0; }
-  .ticket-stop-name { overflow: hidden; max-width: 100px; text-overflow: ellipsis; white-space: nowrap; }
   .home-nearby-ticket-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .home-nearby-search:hover, .home-map-expand:hover { background: var(--surface-pressed); }
   .home-nearby-ticket:active { transform: scale(.99); }

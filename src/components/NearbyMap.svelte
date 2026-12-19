@@ -28,9 +28,9 @@
   const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
   const DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
-  let { active, retainOnDeactivate = false, location, stops = [], selectedId = null, boardStop = null, includeLocationWithBoardStop = false, interactionMode = 'embedded', resetViewToken = 0, overviewZoom = 14.2, label, locationLabel = 'You are here', route = [], routeGeometry = [], center = null, fitStops = false, showLocationMarker = true, markerStyle = 'dot', markerDetail, focusStop = null, onSelectStop, onLoading, onReady, onFatalError }: {
+  let { active, retainOnDeactivate = false, location, stops = [], selectedId = null, boardStop = null, includeLocationWithBoardStop = false, interactionMode = 'embedded', resetViewToken = 0, overviewZoom = 14.2, label, locationLabel = 'You are here', route = [], routeGeometry = [], routeDetail = false, routeApproximate = false, routeBottomFraction = 0, center = null, fitStops = false, showLocationMarker = true, markerStyle = 'dot', markerDetail, focusStop = null, onSelectStop, onLoading, onReady, onFatalError }: {
     active: boolean; retainOnDeactivate?: boolean; location: LocationSnapshot; stops?: TransitStopSearchResult[]; selectedId?: string | null;
-    boardStop?: TransitStopSearchResult | null; includeLocationWithBoardStop?: boolean; interactionMode?: 'embedded' | 'fullscreen'; resetViewToken?: number; overviewZoom?: number; label: string; locationLabel?: string; route?: Array<{ name: string; coord: [number, number] | null }>; routeGeometry?: Array<[number, number]>; center?: [number, number] | null; fitStops?: boolean; showLocationMarker?: boolean; markerStyle?: 'dot' | 'icon' | 'label' | 'selected-label'; markerDetail?: (stop: TransitStopSearchResult) => string; focusStop?: { coord: [number, number]; revealOnly: boolean; maxVisibleFraction?: number } | null; onSelectStop?: (stop: TransitStopSearchResult) => void;
+    boardStop?: TransitStopSearchResult | null; includeLocationWithBoardStop?: boolean; interactionMode?: 'embedded' | 'fullscreen'; resetViewToken?: number; overviewZoom?: number; label: string; locationLabel?: string; route?: Array<{ name: string; coord: [number, number] | null }>; routeGeometry?: Array<[number, number]>; routeDetail?: boolean; routeApproximate?: boolean; routeBottomFraction?: number; center?: [number, number] | null; fitStops?: boolean; showLocationMarker?: boolean; markerStyle?: 'dot' | 'icon' | 'label' | 'selected-label'; markerDetail?: (stop: TransitStopSearchResult) => string; focusStop?: { coord: [number, number]; revealOnly: boolean; maxVisibleFraction?: number } | null; onSelectStop?: (stop: TransitStopSearchResult) => void;
     onLoading?: () => void; onReady?: () => void; onFatalError?: () => void;
   } = $props();
 
@@ -67,6 +67,7 @@
     loadWatchdog = null;
     ready = true;
     applyMapPalette();
+    updateRouteLabels();
     updateMarkers();
     resize();
     collapseAttribution();
@@ -230,8 +231,42 @@
     try { if (map.getSource(ROUTE_SOURCE_ID)) map.removeSource(ROUTE_SOURCE_ID); } catch { /* best effort */ }
   }
 
+  let detailRoutePath: SVGPathElement | null = null;
+  let detailRouteCasing: SVGPathElement | null = null;
+
+  // Project the known SL shape on the same camera as the markers. In the
+  // detail view this avoids waiting for a worker tile to reveal the line.
+  function drawDetailRoute() {
+    if (!map || !ready || !routeDetail) return;
+    if (!detailRoutePath?.isConnected) {
+      const container = map.getCanvasContainer?.();
+      if (!container) return;
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.classList.add('trip-route-overlay');
+      svg.setAttribute('aria-hidden', 'true');
+      detailRouteCasing = document.createElementNS(ns, 'path');
+      detailRouteCasing.classList.add('trip-route-casing');
+      detailRoutePath = document.createElementNS(ns, 'path');
+      detailRoutePath.classList.add('trip-route-path');
+      svg.append(detailRouteCasing, detailRoutePath);
+      container.insertBefore(svg, container.querySelector('.maplibregl-marker'));
+    }
+    const coords = (routeGeometry.length >= 2 ? routeGeometry : route.map(p => p.coord))
+      .filter((point): point is [number, number] => !!point && point.every(Number.isFinite));
+    const d = coords.length < 2 ? '' : coords.map(([lat, lon], i) => {
+      const { x, y } = map.project([lon, lat]);
+      return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+    }).join(' ');
+    detailRouteCasing?.setAttribute('d', d);
+    detailRoutePath.setAttribute('d', d);
+    detailRoutePath.classList.toggle('approximate', routeApproximate);
+    detailRouteCasing?.classList.toggle('approximate', routeApproximate);
+  }
+
   function drawRoute() {
     if (!map || !ready || !maplibregl) return;
+    if (routeDetail) { drawDetailRoute(); return; }
     const coords = (routeGeometry.length >= 2 ? routeGeometry : route.map((p) => p.coord))
       .filter((c): c is [number, number] => !!c && c.every(Number.isFinite));
     if (coords.length < 2) {
@@ -286,6 +321,28 @@
     return element;
   }
 
+  function detailMarker(stop: TransitStopSearchResult, index: number) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'trip-map-pin';
+    const important = index === 0 || index === 1 || index === stops.length - 1;
+    button.classList.toggle('key-stop', important);
+    button.classList.toggle('selected', stop.id === selectedId);
+    button.setAttribute('aria-label', stop.name);
+    button.setAttribute('aria-pressed', String(stop.id === selectedId));
+    const dot = document.createElement('span');
+    dot.className = 'trip-pin-dot';
+    const label = document.createElement('span');
+    label.className = 'trip-pin-label';
+    label.textContent = stop.name;
+    button.append(dot, label);
+    button.addEventListener('click', event => { event.stopPropagation(); onSelectStop?.(stop); });
+    return button;
+  }
+  function updateRouteLabels() {
+    if (routeDetail && typeof map?.getZoom === 'function') host?.classList.toggle('show-route-labels', map.getZoom() >= 15);
+  }
+
   function updateMarkers() {
     if (!map || !ready || !maplibregl) return;
     markers.forEach((marker) => {
@@ -302,13 +359,13 @@
       if (!stop.coord || !stop.coord.every(Number.isFinite)) continue;
       try {
         const offset = markerStyle === 'label' ? [0, index === 0 ? 32 : -20] : [0, 0];
-        markers.push(new maplibregl.Marker({ element: markerElement(stop, stop.id === selectedId || Boolean(boardStop)), offset })
+        markers.push(new maplibregl.Marker({ element: routeDetail ? detailMarker(stop, index) : markerElement(stop, stop.id === selectedId || Boolean(boardStop)), offset })
           .setLngLat([stop.coord[1], stop.coord[0]]).addTo(map));
       } catch { /* One bad stop must not suppress the remaining markers. */ }
     }
     drawRoute();
     fitStopBounds();
-    if (routeGeometry.length < 2 && route.length > 0) {
+    if (!routeDetail && routeGeometry.length < 2 && route.length > 0) {
       for (const point of route) {
         if (!point.coord || !point.coord.every(Number.isFinite)) continue;
         try {
@@ -348,6 +405,11 @@
         if (!map.isStyleLoaded()) reportFatalError();
       });
       map.once?.('idle', collapseAttribution);
+      if (routeDetail) {
+        map.on('zoomend', updateRouteLabels);
+        map.on('move', drawDetailRoute);
+        map.on('resize', drawDetailRoute);
+      }
       const initialize = () => finishMapLoad();
       map.on('load', initialize); map.on('style.load', initialize);
       if (typeof ResizeObserver !== 'undefined') {
@@ -375,7 +437,7 @@
     try { map.jumpTo?.({ center: [mapCenter[1], mapCenter[0]], zoom: boardStop ? 15.5 : overviewZoom }); }
     catch { reportFatalError(); }
   });
-  $effect(() => { active; stops; selectedId; boardStop; includeLocationWithBoardStop; route; routeGeometry; center; fitStops; location.position; markerStyle; markerDetail; showLocationMarker; if (active) updateMarkers(); });
+  $effect(() => { active; stops; selectedId; boardStop; includeLocationWithBoardStop; route; routeGeometry; routeDetail; routeApproximate; center; fitStops; location.position; markerStyle; markerDetail; showLocationMarker; if (active) updateMarkers(); });
   $effect(() => { setMapInteractionMode(interactionMode); resize(); });
   $effect(() => {
     const target = focusStop;
@@ -394,7 +456,7 @@
   });
   $effect(() => {
     const token = resetViewToken;
-    if (!token || token === handledResetViewToken || !map) return;
+    if (!token || token === handledResetViewToken || !ready || !map) return;
     handledResetViewToken = token;
     const routeCoords = (routeGeometry.length >= 2 ? routeGeometry : route.map((p) => p.coord))
       .filter((c): c is [number, number] => !!c && c.every(Number.isFinite));
@@ -402,7 +464,10 @@
       if (routeCoords.length >= 2 && map.fitBounds) {
         const bounds = new maplibregl.LngLatBounds();
         for (const [lat, lon] of routeCoords) bounds.extend([lon, lat]);
-        map.fitBounds(bounds, { padding: 36, maxZoom: 15.5 });
+        const padding = routeBottomFraction && host
+          ? { top: 106, left: 30, right: 30, bottom: Math.round(host.clientHeight * routeBottomFraction) }
+          : 36;
+        map.fitBounds(bounds, { padding, maxZoom: 15.5, ...(routeDetail ? { duration: 0 } : {}) });
       } else {
         const mapCenter = boardStop?.coord ?? center ?? location.position;
         if (!mapCenter) return;
@@ -439,6 +504,18 @@
 <style>
   .nearby-map { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; }
   .nearby-map.fullscreen { touch-action: none; }
+  :global(.trip-route-overlay) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+  :global(.trip-route-casing), :global(.trip-route-path) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  :global(.trip-route-casing) { stroke: #542718; stroke-width: 8; }
+  :global(.trip-route-path) { stroke: #ff9a70; stroke-width: 4; }
+  :global(.trip-route-path.approximate), :global(.trip-route-casing.approximate) { stroke-dasharray: 8 9; }
+  :global(.trip-map-pin) { width: 44px; height: 44px; padding: 0; border: 0; color: var(--text); background: transparent; display: grid; place-items: center; cursor: pointer; }
+  :global(.trip-pin-dot) { width: 8px; height: 8px; border: 2px solid #fff4e8; border-radius: 100%; background: #ad482f; box-shadow: 0 0 0 1px #452015; }
+  :global(.trip-map-pin.key-stop .trip-pin-dot) { width: 12px; height: 12px; }
+  :global(.trip-map-pin.selected) { z-index: 3; }
+  :global(.trip-map-pin.selected .trip-pin-dot) { width: 16px; height: 16px; background: #36180f; }
+  :global(.trip-pin-label) { position: absolute; top: 32px; left: 50%; transform: translateX(-50%); background: var(--surface); padding: 3px 6px; border-radius: 6px; max-width: 128px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; font-size: 11px; box-shadow: 0 1px 5px #0005; pointer-events: none; display: none; }
+  :global(.trip-map-pin.selected .trip-pin-label), :global(.trip-map-pin.key-stop .trip-pin-label), :global(.show-route-labels .trip-pin-label) { display: block; }
   /* MapLibre owns marker-root transforms; roots must remain outside normal flow. */
   :global(.nearby-stop-marker) { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
   :global(button.nearby-stop-marker) { cursor: pointer; }

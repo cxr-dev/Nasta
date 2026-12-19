@@ -69,7 +69,7 @@ async function main() {
     [...serviceWorker.matchAll(/url:"([^\"]+)"/g)].map((match) => match[1]),
   );
   const optionalPrecacheUrls = [...precacheUrls].filter((url) =>
-    /\/assets\/(?:opening_hours\.esm|maplibre-gl)-.*\.(?:js|css)$/i.test(url),
+    /\/assets\/(?:opening_hours\.esm|maplibre-gl|DepartureDetail)-.*\.(?:js|css)$/i.test(url),
   );
 
   if (optionalPrecacheUrls.length > 0) {

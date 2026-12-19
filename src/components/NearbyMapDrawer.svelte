@@ -13,7 +13,7 @@
   import TransportIcon from './TransportIcon.svelte';
 
   type Snap = 'peek' | 'half' | 'full';
-  let { stop, stops, query, searching, searchError, onQuery, onPick, onClear, formatDistance, mapPage = false, active = true, nearestStop = null, nearestPreview = [] }: {
+  let { stop, stops, query, searching, searchError, onQuery, onPick, onOpenDeparture, onClear, formatDistance, mapPage = false, active = true, nearestStop = null, nearestPreview = [] }: {
     stop: TransitStopSearchResult | null;
     stops: TransitStopSearchResult[];
     query: string;
@@ -21,6 +21,7 @@
     searchError: string | null;
     onQuery: (query: string) => void;
     onPick: (stop: TransitStopSearchResult) => void;
+    onOpenDeparture?: (stop: TransitStopSearchResult, departure: TransitDeparture) => void;
     onClear: () => void;
     formatDistance: (stop: TransitStopSearchResult) => string;
     mapPage?: boolean;
@@ -341,12 +342,15 @@
         {#if current.extendedForecast}<p class="status">{t.nearbyNextService}</p>{/if}
         <ul class="departure-rows" aria-label={t.departures}>
           {#each visibleDepartures as departure (departure.id)}
-            <li class="departure-row">
+            <li>
+              <button type="button" class="departure-row" disabled={!onOpenDeparture} aria-label={`${t.tripShowRoute}: ${departure.line} ${departure.destination} · ${countdown(departure)}`} onclick={() => { if (stop) onOpenDeparture?.(stop, departure); }}>
               <span class="line-number">
                 <TransportIcon type={getTransportType(departure.transportMode)} size={14} ariaLabel={modeNames[getTransportType(departure.transportMode)]} />{departure.line}
               </span>
               <span class="destination">{departure.destination}</span>
               <strong class:imminent={departure.minutes <= 3}>{countdown(departure)}</strong>
+              <span class="route-chevron" aria-hidden="true">›</span>
+              </button>
             </li>
           {/each}
         </ul>
@@ -435,7 +439,9 @@
   .line-filters button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-emphasis); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
   .line-filters button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
   .departure-rows, .stop-rows { margin: 0; padding: 0; list-style: none; }
-  .departure-row { display: grid; grid-template-columns: 55px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 50px; border-top: 1px solid var(--border); font-size: 14px; }
+  .departure-row { display: grid; grid-template-columns: 55px minmax(0, 1fr) auto 12px; gap: 8px; align-items: center; width: 100%; padding: 0 2px 0 0; min-height: 50px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); text-align: left; font-size: 14px; cursor: pointer; }
+  .departure-row:disabled { opacity: 1; cursor: default; }
+  .route-chevron { justify-self: end; color: var(--text-muted); font-size: 20px; }
   .line-number { display: flex; gap: 4px; align-items: center; justify-content: center; min-height: 26px; border-radius: 7px; background: var(--accent-subtle); color: var(--accent); font-weight: 750; }
   .departure-row strong { text-align: right; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
   .imminent { color: var(--accent); }
