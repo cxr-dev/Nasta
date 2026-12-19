@@ -3,11 +3,13 @@
   import { on } from 'svelte/events';
   import gsap from 'gsap';
   import { getActivePage, getActivePageId, getPages, setActivePage as pageSetActivePage, createPage, addSegment as storeAddSegment, updateSegment, moveSegment, removeSegmentWithSnapshot, restoreSegment, type RemovedSegmentSnapshot } from './stores/pageStore.svelte';
-  import { parseShareHash, type ShareIntent } from './lib/shareModel';
+  import { parseShareHash, intentFromJourney, type ShareIntent } from './lib/shareModel';
   import { departureStore } from './stores/departureStore.svelte';
   import { deviationStore } from './stores/deviationStore.svelte';
   import { getSettings } from './stores/settingsStore.svelte';
-  import { start as timeOfDayStart, stop as timeOfDayStop, getTimeOfDay } from './lib/stores/timeOfDay.svelte';
+  import { start as timeOfDayStart, stop as timeOfDayStop } from './lib/stores/timeOfDay.svelte';
+  import { journeyShareData } from './lib/journeyShareData';
+  import { shareIntent, copyShareLink } from './services/shareLink';
   import { applyTheme, resolveTheme } from './themes';
   import { initializeCacheLifecycle, stopCacheLifecycle } from './lib/cacheLifecycle';
   import { getT, getLocale, resolveLocale, setLocale } from './stores/localeStore.svelte';
@@ -72,6 +74,7 @@
   let showSettings = $state(false);
   let showQuickAdd = $state(false);
   let quickAddPresenting = $state(false);
+  let quickAddIntent = $state<'journey' | null>(null);
   let editingSegment = $state<Segment | null>(null);
   let editingSegmentPageId = $state<string | null>(null);
   let snackbar = $state<{ message: string; snapshot?: RemovedSegmentSnapshot } | null>(null);
@@ -82,8 +85,8 @@
   let quickAddHandleStartY = $state(0);
   let quickAddDragOffset = $state(0);
   let journeyRefreshInterval: ReturnType<typeof setInterval> | null = null;
-  let journeyRefreshInFlight = false;
-  let journeyRefreshPendingForce = false;
+  const journeyRefreshInFlight = new Set<string>();
+  const journeyRefreshPendingForce = new Set<string>();
   let journeyRefreshPageId: string | null = null;
 
 
@@ -96,15 +99,16 @@
   let appVisible = $state(true);
   let appOnline = $state(true);
   let offlinePage: Page | null = null;
-  let activeFeatureContext = $state<{
-    lat: number;
-    lon: number;
-    label: string;
-    destination: string;
-    availableModes: Array<'beer' | 'wineCocktail' | 'events'>;
-    defaultMode: 'beer' | 'wineCocktail' | 'events';
-  } | null>(null);
-  let featureOpen = $state(false);
+  type ExtraTab = 'journeys' | 'discover';
+  type DiscoverContext = { label: string; lat: number; lon: number };
+  let extraTab = $state<ExtraTab | null>(null);
+  let journeysOpened = $state(false);
+  let discoverOpened = $state(false);
+  let discoverContext = $state<DiscoverContext | null>(null);
+  let focusedJourneyId = $state<string | null>(null);
+  let journeyScrollEl = $state<HTMLElement>();
+  let discoverScrollEl = $state<HTMLElement>();
+
   let warningBannerEl = $state<HTMLDivElement | undefined>();
   const pageActivation = createPageActivation({
     async start(page: Page, generation: number) {
@@ -166,7 +170,6 @@
   let departures = $state<Map<string, Departure[]>>(new Map());
   let deviationHealthBySegment = $state<Map<string, SegmentHealth>>(new Map());
   let deviationStationAlerts = $state<StationAlert[]>([]);
-  let hour = $derived(getTimeOfDay().hour);
   let startupReady = $state(false);
   let utilityView = $state<'pages' | 'nearby' | 'board'>('pages');
   let retainedBoardStop = $state<TransitStopSearchResult | null>(null);
@@ -185,11 +188,38 @@
   let nearbyVisited = $state(false);
   let openMapRequest = $state(0);
   let showNearby = $derived(utilityView !== 'pages');
-  let dockShowsNearby = $derived(isTransitioning && !editing
-    ? Math.round(deckPresentation) >= pages.length
-    : showNearby);
+  let activeJourneySegment = $derived.by(() => pages.flatMap(p => p.segments)
+    .filter(segment => segment.journeyMeta?.status === 'active')
+    .sort((a, b) => (b.journeyMeta?.updatedAt ?? 0) - (a.journeyMeta?.updatedAt ?? 0))[0] ?? null);
+  let discoverResolvedDestination = $state<{ journeyKey: string; area: DiscoverContext } | null>(null);
+  const journeyDestinationKey = $derived(activeJourneySegment?.journeyMeta
+    ? activeJourneySegment.id + ':' + activeJourneySegment.journeyMeta.destLabel : null);
+  let discoverJourneyDestination = $derived.by((): DiscoverContext | null => {
+    const meta = activeJourneySegment?.journeyMeta;
+    const coord = meta?.query?.destinationCoord ?? activeJourneySegment?.toStop.coord;
+    if (meta && coord) return { label: meta.destLabel, lat: coord[0], lon: coord[1] };
+    return discoverResolvedDestination?.journeyKey === journeyDestinationKey ? discoverResolvedDestination?.area ?? null : null;
+  });
+  $effect(() => {
+    const key = journeyDestinationKey;
+    const label = activeJourneySegment?.journeyMeta?.destLabel;
+    const savedId = activeJourneySegment?.toStop.siteId;
+    if (extraTab !== 'discover' || !key || !label || discoverJourneyDestination) return;
+    const controller = new AbortController();
+    const canonical = (value: string) => value.normalize('NFC').trim().toLocaleLowerCase('sv-SE');
+    void transitService.searchStops(label, controller.signal).then(results => {
+      if (controller.signal.aborted) return;
+      const matches = results.filter(item => canonical(item.name) === canonical(label) && item.coord);
+      const stop = matches.find(item => savedId && item.id.split(':').at(-1) === savedId)
+        ?? (matches.length === 1 ? matches[0] : null);
+      if (stop?.coord) discoverResolvedDestination = { journeyKey: key, area: { label, lat: stop.coord[0], lon: stop.coord[1] } };
+    }).catch(() => {});
+    return () => controller.abort();
+  });
+  const loadJourneys = () => import('./components/JourneysPage.svelte');
+  const loadDiscover = () => import('./components/DiscoverPage.svelte');
   let deckDestinations = $derived(buildDeckDestinations(
-    pages.map((candidate) => candidate.id),
+    pages.length ? pages.map((candidate) => candidate.id) : [''],
     retainedBoardStop?.id ?? null,
   ));
   let deckPageSlots = $derived.by(() => {
@@ -200,7 +230,7 @@
       .map((position) => ({
         page: pages[position],
         relative: position - deckPresentation,
-        active: utilityView === 'pages' && pages[position].id === activePageId,
+        active: !extraTab && utilityView === 'pages' && pages[position].id === activePageId,
       }));
   });
   let nearbyMounted = $derived(nearbyVisited || showNearby || (
@@ -362,7 +392,7 @@
     if (!startupReady) return;
     const currentPage = getActivePage();
     const destination = activeDeckDestination();
-    const paused = !appVisible || !appOnline || editing || showSettings || showQuickAdd || Boolean(activeFeatureContext);
+    const paused = !appVisible || !appOnline || editing || showSettings || showQuickAdd || Boolean(extraTab);
     pageActivation.setPaused(paused);
     pageActivation.setDestination(destination, destination.kind === 'page' ? currentPage : null);
     // Offline activation still needs one cache read; polling remains paused.
@@ -448,11 +478,13 @@
         id: '',
         name: journey.originLabel,
         siteId: firstLeg.originSiteId ?? '',
+        coord: journey.query?.originCoord,
       },
       toStop: {
         id: '',
         name: journey.destLabel,
-        siteId: firstLeg.destSiteId ?? '',
+        siteId: journey.legs.at(-1)?.destSiteId ?? '',
+        coord: journey.query?.destinationCoord,
       },
       transportType: firstLeg.transportType,
       travelTimeMinutes: journey.totalDurationMin,
@@ -489,7 +521,14 @@
       return true;
     }
     storeAddSegment(p.id, nextSegment);
+    const saved = getPages().find(candidate => candidate.id === p.id)?.segments.at(-1);
+    const journeySaved = saved?.journeyMeta?.journeyId === journey.id;
+    if (!journeySaved) {
+      showSnackbar(t.actionFailed ?? 'The change could not be saved. Try again.');
+      return false;
+    }
     closeQuickAdd();
+    if (extraTab !== 'journeys') showExtraTab('journeys');
     return true;
   }
 
@@ -541,6 +580,15 @@
     showSnackbar((t.movedToPage ?? 'Moved to {page}').replace('{page}', destination));
   }
 
+  async function shareSavedJourney(segment: Segment) {
+    if (!segment.journeyMeta) return;
+    const intent = intentFromJourney(segment.journeyMeta);
+    const data = journeyShareData(segment, t);
+    if (!intent || !data) return;
+    const theme = resolveTheme(settings.theme ?? 'system', window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (await shareIntent(intent, data, theme) === 'unsupported') await copyShareLink(intent);
+  }
+
   function undoRemoval() {
     const pending = snackbar?.snapshot;
     if (!pending) return;
@@ -569,12 +617,12 @@
 
   async function refreshSavedJourneys(page = getActivePage(), force = false): Promise<void> {
     if (!page) return;
-    if (journeyRefreshInFlight) {
-      if (force) journeyRefreshPendingForce = true;
+    if (journeyRefreshInFlight.has(page.id)) {
+      if (force) journeyRefreshPendingForce.add(page.id);
       return;
     }
 
-    journeyRefreshInFlight = true;
+    journeyRefreshInFlight.add(page.id);
     try {
       const result = await resolveSavedJourneyRefreshes({ page, force });
       const currentPage = getPages().find((candidate) => candidate.id === page.id);
@@ -587,17 +635,16 @@
         console.warn('[App] Saved journey refresh failed for segments:', result.failedSegmentIds);
       }
     } finally {
-      journeyRefreshInFlight = false;
-      if (journeyRefreshPendingForce) {
-        journeyRefreshPendingForce = false;
-        const nextPage = getActivePage();
+      journeyRefreshInFlight.delete(page.id);
+      if (journeyRefreshPendingForce.delete(page.id)) {
+        const nextPage = getPages().find(candidate => candidate.id === page.id);
         if (nextPage) void refreshSavedJourneys(nextPage, true);
       }
     }
   }
 
-  function handleJourneyAction(segmentId: string, action: SavedJourneyAction): void {
-    const page = getActivePage();
+  function handleJourneyAction(pageId: string, segmentId: string, action: SavedJourneyAction): void {
+    const page = getPages().find(candidate => candidate.id === pageId);
     const segment = page?.segments.find((item) => item.id === segmentId);
     const meta = segment?.journeyMeta;
     if (!page || !segment || !meta) return;
@@ -663,7 +710,7 @@
       element.style.transform = offset === 0 ? 'none' : `translate3d(${offset}px, 0, 0)`;
     }
     if (nearbyViewportEl) {
-      const offset = (getPages().length - deckPresentation) * deckWidth;
+      const offset = (Math.max(1, getPages().length) - deckPresentation) * deckWidth;
       nearbyViewportEl.style.transform = offset === 0 ? 'none' : `translate3d(${offset}px, 0, 0)`;
     }
   }
@@ -793,7 +840,7 @@
     retainedBoardStop = stop;
     await tick();
     const destination: DeckDestination = { kind: 'board', stopId: stop.id };
-    const destinations = buildDeckDestinations(pages.map((candidate) => candidate.id), stop.id);
+    const destinations = buildDeckDestinations(pages.length ? pages.map(candidate => candidate.id) : [''], stop.id);
     applyDestination(destination);
     deckController?.update(destinations, measureDeckWidth());
     deckController?.setReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -802,6 +849,14 @@
 
   function handleDeckPopState(event: PopStateEvent) {
     clearClickSuppression();
+    const priorExtra = extraTab;
+    const tab = event.state?.nastaExtra;
+    setExtraTab(tab === 'journeys' || tab === 'discover' ? tab : null);
+    if (priorExtra && !extraTab && extraReturnFocus) {
+      const trigger = extraReturnFocus;
+      extraReturnFocus = null;
+      void tick().then(() => trigger.isConnected && trigger.focus({ preventScroll: true }));
+    }
     const destination = parseDeckHistory(event.state);
     if (!destination) return;
     const position = deckDestinationIndex(deckDestinations, destination);
@@ -830,30 +885,58 @@
     ));
   }
 
-  function openSegmentPanels(segment: Segment) {
-    if (activeFeatureContext) return;
-    const coords = segment.fromStop.coord ?? segment.toStop.coord;
-    if (!coords) return;
-    const availableModes: Array<'beer' | 'wineCocktail' | 'events'> = [];
-    if (settings.afterworkVenuesEnabled && hour >= settings.afterworkStartHour) {
-      availableModes.push('beer');
-      availableModes.push('wineCocktail');
+  function setExtraTab(tab: ExtraTab | null) {
+    extraTab = tab;
+    if (tab === 'journeys') {
+      journeysOpened = true;
+      if (appOnline && appVisible) void refreshJourneysAcrossPages();
     }
-    if (settings.eventsEnabled) availableModes.push('events');
-    if (availableModes.length === 0) return;
-    activeFeatureContext = {
-      lat: coords[0],
-      lon: coords[1],
-      label: segment.fromStop.name,
-      destination: segment.direction?.destination ?? segment.toStop.name,
-      availableModes,
-      defaultMode: availableModes.includes('beer') ? 'beer' : 'events'
-    };
-    featureOpen = true;
+    if (tab === 'discover') discoverOpened = true;
   }
 
-  function closeFeatureSheet() {
-    featureOpen = false;
+  async function refreshJourneysAcrossPages() {
+    // Limit requests: refresh saved journeys in page order rather than
+    // opening parallel trip-planner requests for every saved page.
+    for (const candidate of getPages()) {
+      if (extraTab !== 'journeys' || !appOnline || !appVisible) break;
+      if (candidate.segments.some(segment => segment.journeyMeta)) await refreshSavedJourneys(candidate);
+    }
+  }
+
+  function showExtraTab(tab: ExtraTab, trigger?: HTMLElement) {
+    if (editing) toggleEdit();
+    if (extraTab !== tab) {
+      history.pushState({ ...serializeDeckHistory(history.state, activeDeckDestination()), nastaExtra: tab }, '', location.href);
+      setExtraTab(tab);
+    }
+    if (trigger) extraReturnFocus = trigger;
+    void tick().then(() => (tab === 'journeys' ? journeyScrollEl : discoverScrollEl)?.focus({ preventScroll: true }));
+  }
+  let extraReturnFocus: HTMLElement | null = null;
+
+  async function resumeSavedJourney(id: string, trigger: HTMLElement) {
+    focusedJourneyId = null;
+    showExtraTab('journeys', trigger);
+    await tick();
+    focusedJourneyId = id;
+  }
+
+  function openDiscoverFromStop(stop: TransitStopSearchResult, trigger?: HTMLElement) {
+    if (!stop.coord) return;
+    discoverContext = { label: stop.name, lat: stop.coord[0], lon: stop.coord[1] };
+    showExtraTab('discover', trigger);
+  }
+
+  function openJourneySearch() {
+    if (!getActivePage()) pageSetActivePage(createPage(t.defaultPageName));
+    quickAddIntent = 'journey';
+    showQuickAdd = true;
+    quickAddPresenting = true;
+  }
+
+  function openDepartureSearch() {
+    showQuickAdd = true;
+    quickAddPresenting = true;
   }
 
   function closeQuickAdd() {
@@ -884,8 +967,6 @@
     }
   });
 
-  let hasFeatureModes = $derived(settings.afterworkVenuesEnabled || settings.eventsEnabled);
-
 function toggleEdit() {
   if (hasNoRoutes) {
     const newPageId = createPage(t.defaultPageName);
@@ -908,8 +989,18 @@ function toggleEdit() {
 }
 
 function navigateFromDock(position: number) {
-  navigateDeckTo(position, 'auto', false);
+  if (position < 0 && hasNoRoutes) position = 0;
+  const target = deckDestinations[position];
+  if (!target) return;
   if (editing) toggleEdit();
+  if (extraTab) {
+    setExtraTab(null);
+    extraReturnFocus = null;
+    history.pushState({ ...serializeDeckHistory(history.state, target), nastaExtra: null }, '', location.href);
+    navigateDeckTo(position, 'none', false);
+  } else {
+    navigateDeckTo(position, 'auto', false);
+  }
 }
 
 function openEditorMap() {
@@ -952,7 +1043,7 @@ function closeSettingsPanel() {
   }
 
   function handleTouchStart(event: TouchEvent) {
-    if ((editing && !violaEditorOpen) || isRefreshing || editorMapOpen || showSettings || quickAddPresenting || activeFeatureContext) return;
+    if ((editing && !violaEditorOpen) || isRefreshing || editorMapOpen || showSettings || quickAddPresenting || extraTab) return;
     if (event.touches.length !== 1) {
       cancelTouchGesture();
       return;
@@ -988,7 +1079,7 @@ function closeSettingsPanel() {
   }
 
   function handleTouchMove(event: TouchEvent) {
-    if ((editing && !violaEditorOpen) || isRefreshing || editorMapOpen || showSettings || quickAddPresenting || activeFeatureContext) return;
+    if ((editing && !violaEditorOpen) || isRefreshing || editorMapOpen || showSettings || quickAddPresenting || extraTab) return;
     if (event.touches.length !== 1) {
       cancelTouchGesture();
       return;
@@ -1005,7 +1096,7 @@ function closeSettingsPanel() {
           resetTouch();
           return;
         }
-        editorSwipe = violaEditorOpen || (settings.design === 'viola' && pages.length > 0 && utilityView === 'nearby' && dx < 0);
+        editorSwipe = violaEditorOpen;
         if (editorSwipe) {
           if (deckController?.read().moving) deckController.resumeInterrupted();
         } else {
@@ -1070,14 +1161,12 @@ function closeSettingsPanel() {
     if (!touch) return;
     const dx = touch.clientX - swipeStartX;
     if (touchIntent === 'horizontal' && editorSwipe) {
-      const wasEditing = violaEditorOpen;
-      const correctDirection = wasEditing ? dx > 0 : dx < 0;
+      const correctDirection = dx > 0;
       const velocity = recentVelocity([...editorSwipeSamples, { x: touch.clientX, time: performance.now() }]);
       resetTouch();
       // The editor is a static view: commit the same directional gesture without animating it.
       if (correctDirection && shouldCompletePageSwipe(dx, velocity, deckWidth)) {
-        if (wasEditing) navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }));
-        else toggleEdit();
+        navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' }));
       }
       return;
     }
@@ -1197,7 +1286,7 @@ function closeSettingsPanel() {
     window.addEventListener('popstate', handleDeckPopState);
     const initialDestination = activeDeckDestination();
     history.replaceState(
-      serializeDeckHistory(history.state, initialDestination),
+      { ...serializeDeckHistory(history.state, initialDestination), nastaExtra: null },
       '',
       window.location.href,
     );
@@ -1221,7 +1310,10 @@ function closeSettingsPanel() {
     });
 
     journeyRefreshInterval = setInterval(() => {
-      if (!document.hidden) void refreshSavedJourneys(getActivePage());
+      if (!document.hidden && appOnline) {
+        if (extraTab === 'journeys') void refreshJourneysAcrossPages();
+        else void refreshSavedJourneys(getActivePage());
+      }
     }, 15000);
 
     const unsubscribeLifecycle = subscribeToPlatformLifecycle(({ isVisible, isOnline: online }) => {
@@ -1231,9 +1323,8 @@ function closeSettingsPanel() {
       if (!isVisible || !online) return;
 
       const currentPage = getActivePage();
-      if (currentPage?.segments) {
-        void refreshSavedJourneys(currentPage, true);
-      }
+      if (extraTab === 'journeys') void refreshJourneysAcrossPages();
+      else if (currentPage?.segments) void refreshSavedJourneys(currentPage, true);
     });
 
     return () => {
@@ -1248,7 +1339,7 @@ function closeSettingsPanel() {
   });
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (tripDetail || editing || editorMapOpen || showSettings || showQuickAdd || activeFeatureContext) return;
+    if (tripDetail || editing || editorMapOpen || showSettings || showQuickAdd || extraTab) return;
 
     // Ignore if typing in an input, textarea, or contenteditable
     const activeEl = document.activeElement;
@@ -1300,18 +1391,20 @@ function closeSettingsPanel() {
 </script>
 
 {#snippet primaryDock()}
-  <nav class="primary-dock" use:measureDock hidden={editorMapOpen || showSettings || quickAddPresenting || Boolean(activeFeatureContext)} aria-label={t.pageNavigation ?? 'Navigation'}>
-    <button type="button" class:active={!violaEditorOpen && !dockShowsNearby} aria-label={t.departuresSection} aria-current={!violaEditorOpen && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
+  <nav class="primary-dock" use:measureDock hidden={editorMapOpen || showSettings || quickAddPresenting || (editing && !violaEditorOpen)} aria-label={t.pageNavigation ?? 'Navigation'}>
+    <button type="button" class:active={!editing && !extraTab && utilityView === 'pages'} aria-label={t.departuresSection} aria-current={!editing && !extraTab && utilityView === 'pages' ? 'page' : undefined} onclick={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <span>{t.departuresSection}</span>
     </button>
-    <button type="button" class:active={!violaEditorOpen && dockShowsNearby} aria-label={t.mapTab} aria-current={!violaEditorOpen && utilityView !== 'pages' ? 'page' : undefined} onclick={() => { openMapRequest += 1; navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' })); }}>
+    <button type="button" class:active={!editing && !extraTab && showNearby} aria-label={t.mapTab} aria-current={!editing && !extraTab && showNearby ? 'page' : undefined} onclick={() => { openMapRequest += 1; navigateFromDock(deckDestinationIndex(deckDestinations, { kind: 'nearby' })); }}>
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       <span>{t.mapTab}</span>
     </button>
-    <button type="button" class:active={violaEditorOpen} aria-current={violaEditorOpen ? 'page' : undefined} onclick={() => { if (!violaEditorOpen) toggleEdit(); }} aria-label={t.managePages}>
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h11v14H8z M5 7H3v14h12v-2" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      <span>{t.pages}</span>
+    <button type="button" class:active={extraTab === 'journeys'} aria-current={extraTab === 'journeys' ? 'page' : undefined} onclick={(event) => showExtraTab('journeys', event.currentTarget)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v4a2 2 0 0 0 2 2h8a2 2 0 0 1 2 2v2"/></svg><span>{t.journeysSection}</span>
+    </button>
+    <button type="button" class:active={extraTab === 'discover'} aria-current={extraTab === 'discover' ? 'page' : undefined} onclick={(event) => showExtraTab('discover', event.currentTarget)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linejoin="round" d="m12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8Z"/></svg><span>{t.discoverTab}</span>
     </button>
   </nav>
 {/snippet}
@@ -1359,7 +1452,7 @@ function closeSettingsPanel() {
       </div>
     {/if}
 
-    <div class="scroll-container" class:has-dock-tail={settings.design === 'viola' && !hasNoRoutes} bind:this={scrollContainer} onscroll={hidePageIndicator}>
+    <div class="scroll-container" class:has-dock-tail={!hasNoRoutes} inert={Boolean(extraTab) || showNearby || violaEditorOpen} bind:this={scrollContainer} onscroll={hidePageIndicator}>
       <div class="page-deck">
         {#if hasNoRoutes}
           <div class="page-transition-inner page-slot">
@@ -1404,13 +1497,14 @@ function closeSettingsPanel() {
               preview={!slot.active}
               deviationHealthBySegment={deviationHealthBySegment}
               deviationStationAlerts={deviationStationAlerts}
-              openFeatureSheet={hasFeatureModes ? openSegmentPanels : null}
               onSwitchPage={handlePageSwitch}
               onEditToggle={toggleEdit}
               onOpenSettings={openSettingsPanel}
-              onQuickAdd={() => { showQuickAdd = true; quickAddPresenting = true; }}
+              onQuickAdd={openDepartureSearch}
               onScroll={hidePageIndicator}
-              onJourneyAction={handleJourneyAction}
+              onJourneyAction={(id, action) => handleJourneyAction(slot.page.id, id, action)}
+              resumeJourney={activeJourneySegment}
+              onResumeJourney={resumeSavedJourney}
               onSavedCardAction={handleSavedCardAction}
               onMoveSegment={handleMoveSegment}
               nearbySession={nearbySession}
@@ -1432,8 +1526,8 @@ function closeSettingsPanel() {
         class:deck-moving={pageSwipeDragging || pageSwipeSettling}
         bind:this={nearbyViewportEl}
         use:nearbySlot
-        aria-hidden={showNearby && !violaEditorOpen ? undefined : 'true'}
-        inert={!showNearby || violaEditorOpen}
+        aria-hidden={showNearby && !extraTab && !violaEditorOpen ? undefined : 'true'}
+        inert={!showNearby || Boolean(extraTab) || violaEditorOpen}
       >
           {#key nearbySurfaceAttempt}
             {#await loadNearbySurface()}
@@ -1450,12 +1544,12 @@ function closeSettingsPanel() {
                 onBoardBack={() => closeBoard()}
                 onSelectStation={handleStationSelection}
                 onOpenDeparture={openTripDetail}
-                onEditToggle={settings.design === 'viola' ? undefined : toggleEdit}
+                onExploreStop={openDiscoverFromStop}
                 onOpenSettings={openSettingsPanel}
                 boardStop={retainedBoardStop}
                 view={utilityView === 'board' ? 'board' : 'nearby'}
                 session={nearbySession}
-                preview={!showNearby || violaEditorOpen}
+                preview={!showNearby || Boolean(extraTab) || violaEditorOpen}
                 prepareMap={pageSwipeSettling}
                 {openMapRequest}
               />
@@ -1469,7 +1563,7 @@ function closeSettingsPanel() {
       </div>
     {/if}
 
-    {#if pages.length >= 1 && !editing && !hasNoRoutes && (settings.design !== 'viola' || !showNearby)}
+    {#if !extraTab && pages.length >= 1 && !editing && !hasNoRoutes && (settings.design !== 'viola' || !showNearby)}
             <div class="page-dot-indicator" class:visible={pageIndicatorVisible || showNearby} aria-hidden="true">
               <div class="page-dots">
                 <span class="nearby-dot" class:active={showNearby} aria-hidden="true">
@@ -1555,8 +1649,8 @@ function closeSettingsPanel() {
       <Sheet
         isOpen={showQuickAdd}
         onClose={closeQuickAdd}
-        onExitComplete={() => { quickAddPresenting = false; editingSegment = null; editingSegmentPageId = null; }}
-        title={t.addSegment}
+        onExitComplete={() => { quickAddPresenting = false; editingSegment = null; editingSegmentPageId = null; quickAddIntent = null; }}
+        title={quickAddIntent === 'journey' ? t.searchJourneyTab : t.addSegment}
         closeAriaLabel={t.closeAdd}
         showHeader={false}
         overlayClass="quick-add-backdrop"
@@ -1571,6 +1665,7 @@ function closeSettingsPanel() {
             closeAriaLabel={t.closeAdd}
             onClose={closeQuickAdd}
             mode={editingSegment ? 'edit' : 'add'}
+            addIntent={quickAddIntent ?? undefined}
             editSegment={editingSegment ?? undefined}
             editKind={editingSegment?.journeyMeta ? 'journey' : 'departure'}
             onStopSelect={handleQuickAdd}
@@ -1602,38 +1697,28 @@ function closeSettingsPanel() {
       </DeferredSurface>
     {/if}
 
-    {#if activeFeatureContext}
-      {@const featureContext = activeFeatureContext}
-      <Sheet
-        isOpen={featureOpen}
-        onClose={closeFeatureSheet}
-        onExitComplete={() => { activeFeatureContext = null; }}
-        title={featureContext.availableModes.includes('beer') ? t.afterwork : t.events}
-        closeAriaLabel={t.closePanel}
-        showHeader={false}
-        sheetClass="feature-sheet"
-      >
-        {#snippet children()}
-        <DeferredSurface contained load={() => import('./components/FeatureDiscoverySheet.svelte')} onClose={closeFeatureSheet}>
-      {#snippet children(FeatureDiscoverySheet)}
-        <FeatureDiscoverySheet
-          lat={featureContext.lat}
-          lon={featureContext.lon}
-          label={featureContext.label}
-          destination={featureContext.destination}
-          availableModes={featureContext.availableModes}
-          defaultMode={featureContext.defaultMode}
-          onClose={closeFeatureSheet}
-        />
-      {/snippet}
-    </DeferredSurface>
-        {/snippet}
-      </Sheet>
+    {#if journeysOpened}
+      <div class="primary-surface" tabindex="-1" bind:this={journeyScrollEl} hidden={extraTab !== 'journeys'} data-no-page-swipe>
+        <DeferredSurface contained load={loadJourneys} onClose={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
+          {#snippet children(JourneysPage)}
+            <JourneysPage {pages} {focusedJourneyId} onSearch={openJourneySearch} onAction={handleJourneyAction} onEdit={(_: string, segment: Segment) => openEditSegment(segment)}
+              onSavedCardAction={(_: string, segment: Segment, action: SavedCardActionId) => handleSavedCardAction(segment, action)}
+              onMove={(_: string, segment: Segment, target: string) => handleMoveSegment(segment, target)}
+              onShare={shareSavedJourney} />
+          {/snippet}
+        </DeferredSurface>
+      </div>
     {/if}
-
-    {#if settings.design === 'viola' && pages.length > 0}
-      {@render primaryDock()}
+    {#if discoverOpened}
+      <div class="primary-surface" tabindex="-1" bind:this={discoverScrollEl} hidden={extraTab !== 'discover'} data-no-page-swipe>
+        <DeferredSurface contained load={loadDiscover} onClose={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
+          {#snippet children(DiscoverPage)}
+            <DiscoverPage active={extraTab === 'discover'} context={discoverContext} journeyDestination={discoverJourneyDestination} />
+          {/snippet}
+        </DeferredSurface>
+      </div>
     {/if}
+    {@render primaryDock()}
   </main>
 </ErrorBoundary>
 <UpdateBanner />
@@ -1652,7 +1737,7 @@ function closeSettingsPanel() {
     font-display: swap;
   }
 
-  .viola-frame {
+  main {
     --dock-bottom: max(6px, calc(var(--safe-area-inset-bottom) + 2px));
     --dock-content-inset: calc(var(--dock-bottom) + var(--dock-height) + 8px);
   }
@@ -1666,7 +1751,7 @@ function closeSettingsPanel() {
   :global(html[data-design='viola'] select) { font-family: inherit; }
   :global(html[data-design='viola'] ::selection) { background: var(--accent); color: var(--text-on-accent); }
   :global(html[data-design='viola']) .scroll-container { padding: 0; }
-  :global(html[data-design='viola']) .scroll-container.has-dock-tail,
+  .scroll-container.has-dock-tail,
   .viola-editor :global(.tab-content) {
     padding-bottom: var(--dock-content-inset);
     scroll-padding-bottom: var(--dock-content-inset);
@@ -1680,13 +1765,27 @@ function closeSettingsPanel() {
     display: flex;
     align-items: center;
     gap: 3px;
-    width: min(360px, calc(100% - 48px));
+    width: min(420px, calc(100% - 48px));
     padding: 6px;
     border-radius: 99px;
     background: var(--surface-elevated);
     box-shadow: 0 8px 25px #00000022;
     transform: translateX(-50%);
   }
+  .primary-surface {
+    position: absolute;
+    inset: 0;
+    z-index: 31;
+    padding-bottom: var(--dock-content-inset);
+    scroll-padding-bottom: var(--dock-content-inset);
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--bg);
+  }
+  .primary-surface[hidden] { display: none; }
+  .primary-surface:focus { outline: none; }
+  main:not(.viola-frame) .primary-dock { border: 1px solid var(--border); border-radius: 16px; }
+  main:not(.viola-frame) .primary-dock button { border-radius: 11px; }
   .editor-body {
     display: flex;
     flex: 1;
@@ -1735,6 +1834,7 @@ function closeSettingsPanel() {
     transition: none !important;
   }
   .primary-dock button.active { background: var(--accent-subtle); color: var(--text); }
+  .viola-frame .primary-dock button.active { background: var(--accent); color: var(--text-on-accent); }
   .primary-dock button:active { opacity: 1; }
   .primary-dock svg { width: 19px; height: 19px; flex: 0 0 auto; }
   @media (hover: hover) { .primary-dock button:not(.active):hover { background: var(--surface-hover); } }

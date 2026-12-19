@@ -104,11 +104,11 @@ test('does not prompt for location on cold activation until the user asks', asyn
   await expect(page.locator('.nearby-surface').locator('.station-card').filter({ hasText: 'T-Centralen' })).toBeVisible({ timeout: 15_000 });
 });
 
-test('restores an enabled, granted location after reload without the Permissions API', async ({ page, context }) => {
+test('restores an enabled, granted location after reload without the Permissions API', async ({ page, context, baseURL }) => {
   const app = new CommuterApp(page);
   await app.mockDepartures();
   await mockNearbyStops(page);
-  await context.grantPermissions(['geolocation'], { origin: 'http://localhost:4173' });
+  await context.grantPermissions(['geolocation'], { origin: new URL(baseURL!).origin });
   await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
   await removePermissionsApi(page);
   await app.open();
@@ -130,6 +130,9 @@ test.describe('Viola location and touch controls', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
   test('remembers Settings consent through menu navigation and reload without the Permissions API', async ({ page }) => {
+    await page.route('**/basemaps.cartocdn.com/**', route => route.fulfill({ json: {
+      version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f5e9d8' } }],
+    } }));
     await removePermissionsApi(page);
     await page.addInitScript(() => {
       Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
@@ -163,7 +166,7 @@ test.describe('Viola location and touch controls', () => {
       await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
       await page.locator('.page-slot .card-main').tap();
       await expect(page.locator('.page-slot .card-main')).toHaveAttribute('aria-expanded', 'true');
-      await dock.getByRole('button', { name: 'Manage pages', exact: true }).tap();
+      await page.getByRole('button', { name: 'Manage pages', exact: true }).tap();
       await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Close editor', exact: true }).tap();
       await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toHaveCount(0);
@@ -203,7 +206,7 @@ test.describe('Viola location and touch controls', () => {
         await dock.getByRole('button', { name: 'Departures', exact: true }).tap();
         await expect(dock.getByRole('button', { name: 'Departures', exact: true })).toHaveAttribute('aria-current', 'page');
       }
-      await dock.getByRole('button', { name: 'Manage pages', exact: true }).tap();
+      await page.getByRole('button', { name: 'Manage pages', exact: true }).tap();
       await expect(page.getByRole('region', { name: 'Manage pages', exact: true })).toBeVisible();
       expect(await page.evaluate(() => sessionStorage.getItem('permission-checks'))).toBe('1');
       expect(await page.evaluate(() => Number(sessionStorage.getItem('location-calls')))).toBe(access === 'granted' ? 1 : 0);

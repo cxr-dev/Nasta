@@ -90,7 +90,7 @@ for (const design of ["classic", "viola"] as const) {
         await save.click();
         await expect(dialog).toBeHidden();
         await expect(dialog).toHaveCount(0);
-        const saved = page.locator(".page-slot:not(.page-slot-preview) .journey-card");
+        const saved = page.locator(".journey-row");
         await expect(saved).toHaveCount(1);
         await expect(saved).toBeInViewport({ ratio: 1 });
         await expect.poll(() => saved.evaluate(element => {
@@ -105,9 +105,11 @@ for (const design of ["classic", "viola"] as const) {
         const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("nasta_routes")!)[0].segments);
         expect(persisted).toHaveLength(1);
         expect(persisted[0].journeyMeta.departureTime).toBe(now + (choice === 0 ? 5 : 10) * 60000);
-        await saved.locator(".card-main").click();
-        await expect(saved.getByTestId("journey-route-overview")).toBeInViewport();
+        await saved.click();
+        await page.getByText("Hela resan", { exact: true }).click();
+        await expect(page.getByTestId("journeys-page").getByTestId("journey-route-overview")).toBeVisible();
         await page.reload();
+        await page.getByRole("navigation").getByRole("button", { name: "Resor", exact: true }).click();
         await expect(saved).toBeInViewport({ ratio: 1 });
         expect(errors).toEqual([]);
       });

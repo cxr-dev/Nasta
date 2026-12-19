@@ -40,6 +40,7 @@
     onBack,
     onBoardBack,
     onSelectStation,
+    onExploreStop,
     onOpenDeparture,
     onEditToggle,
     onOpenSettings,
@@ -53,6 +54,7 @@
     onBack: () => void;
     onBoardBack?: () => void;
     onSelectStation?: (stop: TransitStopSearchResult) => void;
+    onExploreStop?: (stop: TransitStopSearchResult, trigger: HTMLElement) => void;
     onOpenDeparture?: (detail: DepartureDetail, trigger: DepartureTrigger) => void;
     onEditToggle?: () => void;
     onOpenSettings?: () => void;
@@ -418,6 +420,9 @@
     <div class="board-content">
       <div class="board-summary">
         <div><span class="summary-label">{t.distance ?? 'Avstånd'}</span><strong>{stopDistance(boardStop) || (t.stopLocation ?? 'Hållplats')}</strong></div>
+        {#if boardStop.coord && onExploreStop}
+          <button type="button" class="explore-stop" onclick={(event) => { if (boardStop) onExploreStop?.(boardStop, event.currentTarget); }}>{t.exploreNearStop.replace('{stop}', boardStop.name)}</button>
+        {/if}
       </div>
       {#if boardStop.coord}
         <div class="detail-map-shell">
@@ -562,6 +567,7 @@
           {searchError}
           onQuery={(value) => { query = value; handleSearchInput(); }}
           onPick={(stop) => selectStopFromMap(stop, false)}
+          {onExploreStop}
           onOpenDeparture={onOpenDeparture ? (stop, departure, trigger) => openBoardDeparture(stop, departure, trigger) : undefined}
           onClear={() => { mapStop = null; mapFocus = null; }}
           formatDistance={stopDistance}
@@ -687,7 +693,7 @@
   .map-skeleton { position: absolute; inset: 0; z-index: 1; background: var(--surface-emphasis); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }.map-skeleton.visible { opacity: 1; }
   .map-fallback { position: absolute; inset: auto 12px 12px; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 12px; }.map-fallback button { justify-self: start; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent); color: var(--text-on-accent); font: inherit; font-weight: 700; }
   .nearby-content, .board-content { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y pinch-zoom; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
-  :global(html[data-design='viola']) :is(.nearby-content, .board-content) {
+  :is(.nearby-content, .board-content) {
     padding-bottom: var(--dock-content-inset);
     scroll-padding-bottom: var(--dock-content-inset);
   }
@@ -700,6 +706,7 @@
   .state-panel, .detail-map-empty { display: grid; place-items: center; gap: 8px; margin: 8px 16px; padding: 24px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-secondary); text-align: center; }.state-panel strong { color: var(--text); font-size: 15px; }.state-panel button, .detail-map-empty button { min-height: 44px; padding: 0 13px; border: 0; border-radius: 12px; background: var(--accent); color: var(--text-on-accent); font-weight: 700; }.state-panel svg, .detail-map-empty svg { width: 24px; height: 24px; }
   .state-panel details { max-width: 100%; color: var(--text-secondary); font-size: 12px; }.state-panel summary { cursor: pointer; }.state-panel details button { margin-top: 8px; }
   .board-status { margin: 0 16px 8px; color: var(--text-secondary); font-size: 12px; }.board-status button { min-height: 32px; margin-left: 8px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; }.board-disruption { margin: 0 16px 8px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-hover); color: var(--text-secondary); font-size: 12px; }
+  .explore-stop { min-height: 44px; border-radius: 12px; border: 1px solid var(--border); padding: 4px 10px; color: var(--accent); background: var(--surface); font-weight: 650; cursor: pointer; margin-left: auto; }
   .board-summary { display: flex; align-items: end; gap: 18px; flex: 0 0 auto; padding: 14px 16px 10px; }.board-summary > div { display: grid; gap: 3px; }.summary-label { color: var(--text-secondary); font-size: 12px; }.board-summary strong { font-size: 15px; }.detail-map-shell { position: relative; height: clamp(180px, 24dvh, 240px); min-height: 180px; flex: 0 0 clamp(180px, 24dvh, 240px); margin: 0 16px 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-emphasis); }.map-distance-label { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-secondary); font-size: 12px; }.map-distance-label strong { color: var(--text); font-size: 12px; }
   .station-board-departure { display: block; min-height: 0; padding: 0; overflow: hidden; }.departure-skeleton, .station-skeleton { min-height: 68px; border: 1px solid var(--border); border-radius: 12px; background: linear-gradient(90deg, var(--bg), var(--surface), var(--bg)); animation: nearby-shimmer 1.3s ease-in-out infinite; animation-delay: calc(var(--i) * 80ms); }.departure-skeleton { min-height: 110px; }
   .station-board-panel { margin: 0 16px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }.station-board-panel .departure-card { border: 0; border-radius: 0; }

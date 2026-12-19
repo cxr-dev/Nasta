@@ -18,7 +18,6 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
   import type { SavedJourneyAction } from "../lib/savedJourneyLifecycle";
   import { getSettings } from "../stores/settingsStore.svelte";
   import { cleanStopName as stopLabel } from "../lib/stopName";
-  import { prefetchFeatureDiscovery } from "../services/featureDiscoverySession";
   import { chevronLeft, chevronRight, settingsGear, mapIcon, editPencil, cloudRain, cloudSnow, cloudLightning, slLogo } from "../icons/departureIcons";
   import MapViewer from "./MapViewer.svelte";
   import { getDisruptionDisplay } from "./segmentUtils";
@@ -34,7 +33,8 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
   import { getShareCard } from "../services/shareCard";
   import { shareIntent, shareUrl, copyShareLink } from "../services/shareLink";
   import { intentFromJourney, intentFromSegment, type ShareIntent } from "../lib/shareModel";
-  import type { ShareCardData, DepartureShareData, JourneyShareData, JourneyLegShareData, JourneyConnectionShareData } from "../lib/shareImageRenderer";
+  import type { ShareCardData, DepartureShareData } from "../lib/shareImageRenderer";
+  import { journeyShareData } from "../lib/journeyShareData";
   import { openSlTickets } from "../lib/openSlTickets";
   import stationPhoto from '../assets/radhuset.webp';
   import NearbyHomePreview from './NearbyHomePreview.svelte';
@@ -46,13 +46,14 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
     preview = false,
     deviationHealthBySegment = new Map<string, SegmentHealth>(),
     deviationStationAlerts = [] as StationAlert[],
-    openFeatureSheet = null,
     onSwitchPage,
     onEditToggle,
     onOpenSettings,
     onQuickAdd,
     onScroll,
     onJourneyAction,
+    resumeJourney = null,
+    onResumeJourney,
     onSavedCardAction,
     onMoveSegment,
     nearbySession = null,
@@ -65,13 +66,14 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
     preview?: boolean;
     deviationHealthBySegment?: Map<string, SegmentHealth>;
     deviationStationAlerts?: StationAlert[];
-    openFeatureSheet?: ((segment: Segment) => void) | null;
     onSwitchPage?: (pageId: string) => void;
     onEditToggle?: () => void;
     onOpenSettings?: () => void;
     onQuickAdd?: () => void;
     onScroll?: () => void;
     onJourneyAction?: (segmentId: string, action: SavedJourneyAction) => void;
+    resumeJourney?: Segment | null;
+    onResumeJourney?: (id: string, trigger: HTMLElement) => void;
     onSavedCardAction?: (segment: Segment, action: SavedCardActionId) => void;
     onMoveSegment?: (segment: Segment, pageId: string) => void;
     nearbySession?: NearbySession | null;
@@ -264,58 +266,8 @@ let pages = $derived(getPages());
     };
   }
 
-  function buildJourneyShareData(segment: Segment): JourneyShareData | null {
-    const meta = segment.journeyMeta;
-    if (!meta) return null;
-    const intent = intentFromJourney(meta);
-    if (!intent) return null;
-    const firstLeg = meta.legs[0];
-    const lastLeg = meta.legs[meta.legs.length - 1];
-    const legs: JourneyLegShareData[] = meta.legs.map((leg) => ({
-      transportType: leg.transportType,
-      line: leg.line,
-      platformPosition: leg.platformPosition,
-      directionName: leg.directionName,
-      originName: leg.originName,
-      destName: leg.destName,
-      departureTime: leg.departureTime,
-      arrivalTime: leg.arrivalTime,
-      durationMin: leg.durationMin,
-    }));
-    const connections: JourneyConnectionShareData[] | undefined = meta.connections?.map((c) => ({
-      kind: c.kind,
-      durationMin: c.durationMin,
-      beforeLegIndex: c.beforeLegIndex,
-    }));
-    return {
-      kind: 'journey',
-      originLabel: meta.originLabel,
-      destLabel: meta.destLabel,
-      departureTime: meta.departureTime ?? firstLeg?.departureTime ?? 0,
-      arrivalTime: meta.arrivalTime ?? lastLeg?.arrivalTime ?? 0,
-      durationMin: meta.totalDurationMin,
-      transfers: meta.transfers,
-      legs,
-      connections,
-      labels: {
-        duration: t.shareDuration ?? 'Duration {n} min',
-        transfer: t.transfer ?? 'transfer',
-        transfers: t.transfers ?? 'transfers',
-        direct: t.direct ?? 'Direct',
-        front: t.journeyPlatformFront ?? 'Front',
-        middle: t.journeyPlatformMiddle ?? 'Middle',
-        back: t.journeyPlatformBack ?? 'Back',
-        walk: t.shareWalk ?? 'Walk {n} min',
-        change: t.shareChange ?? 'Change {n} min',
-        arrives: t.shareArrives ?? 'Arrives',
-        andMore: t.shareAndMore ?? '+{n} more',
-        towards: t.shareTowards ?? 'towards {dir}',
-      },
-    };
-  }
-
   function buildShareCardData(segment: Segment, departure: Departure | undefined): ShareCardData | null {
-    if (segment.journeyMeta) return buildJourneyShareData(segment);
+    if (segment.journeyMeta) return journeyShareData(segment, t);
     return buildDepartureShareData(segment, departure, now);
   }
 
@@ -357,25 +309,6 @@ let pages = $derived(getPages());
       segment.direction.code,
     ).catch(() => {});
 
-    try {
-      const coords = segment.fromStop.coord;
-      if (!coords || coords.length < 2) return;
-      const lat = coords[0];
-      const lon = coords[1];
-      if (settings.afterworkVenuesEnabled) {
-        const types = settings.afterworkTypes && settings.afterworkTypes.length ? settings.afterworkTypes : ['beer'];
-        if (types.includes('beer')) {
-          void prefetchFeatureDiscovery({ lat, lon, mode: 'beer' }).catch(() => {});
-        }
-        if (types.includes('wine') || types.includes('cocktail')) {
-          void prefetchFeatureDiscovery({ lat, lon, mode: 'wineCocktail' }).catch(() => {});
-        }
-      }
-      if (settings.eventsEnabled) {
-        void prefetchFeatureDiscovery({ lat, lon, mode: 'events' }).catch(() => {});
-      }
-    } catch (e) {
-    }
   }
 
   let segmentDeps = $state<Map<string, Departure[]>>(new Map());
@@ -586,13 +519,6 @@ let pages = $derived(getPages());
           {@html mapIcon}
         </svg>
       </button>
-      {#if onEditToggle}
-      <button class="header-icon-btn" onclick={onEditToggle} aria-label={t.managePages ?? 'Manage pages'}>
-        <svg viewBox="0 0 24 24" fill="none">
-          {@html editPencil}
-        </svg>
-      </button>
-      {/if}
       {/if}
       {#if onOpenSettings}
       <button class="header-icon-btn" onclick={onOpenSettings} aria-label={t.settings}>
@@ -617,13 +543,22 @@ let pages = $derived(getPages());
   {#if settings.design === 'viola'}
     <div class="home-board-heading">
       <h1 class="page-title">{page.name}</h1>
+      {#if onEditToggle}<button type="button" class="home-manage-pages" onclick={onEditToggle} aria-label={t.managePages}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html editPencil}</svg></button>{/if}
       {#if onQuickAdd && page.segments.length > 0}
         <button type="button" class="home-quick-add" onclick={onQuickAdd}>{t.addSegment}</button>
       {/if}
     </div>
+  {:else if onEditToggle}
+    <div class="classic-manage-pages"><button type="button" class="home-manage-pages" onclick={onEditToggle} aria-label={t.managePages}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{@html editPencil}</svg></button></div>
   {/if}
 
-  {#if (page.segments ?? []).length === 0}
+  {#if resumeJourney?.journeyMeta && onResumeJourney}
+    <button type="button" class="resume-journey" onclick={(event) => onResumeJourney?.(resumeJourney!.id, event.currentTarget)}>
+      <span>{t.resumeJourneyTo.replace('{destination}', resumeJourney.journeyMeta.destLabel)}</span><span aria-hidden="true">→</span>
+    </button>
+  {/if}
+
+  {#if (onResumeJourney ? departureSegments : page.segments ?? []).length === 0}
     <div class="empty-segments">
       <svg class="empty-illustration" viewBox="0 0 80 80" fill="none">
         <rect x="15" y="20" width="50" height="40" rx="4" stroke="currentColor" stroke-width="2"/>
@@ -644,7 +579,7 @@ let pages = $derived(getPages());
 
       {@const sections = [
         { key: 'departures', title: t.departuresSection ?? 'Avgångar', description: '', groups: boardGroups.departures.groups },
-        { key: 'journeys', title: t.journeysSection ?? 'Resor', description: t.journeysSectionDesc ?? 'Visar nästa bästa resa till din destination.', groups: boardGroups.journeys.groups },
+        ...(!onResumeJourney ? [{ key: 'journeys', title: t.journeysSection ?? 'Resor', description: t.journeysSectionDesc ?? 'Visar nästa bästa resa till din destination.', groups: boardGroups.journeys.groups }] : []),
       ]}
 
     <!-- Departure list -->
@@ -652,7 +587,7 @@ let pages = $derived(getPages());
       {#each sections as section (section.key)}
         {#if section.groups.length > 0 && (settings.design !== 'viola' || section.groups.some((group) => group.items.length > 0))}
           <section class="content-section" class:journey-section={section.key === 'journeys'} data-testid="content-section" aria-labelledby="{sectionId}-{section.key}">
-            <header class="content-section-heading" class:section-heading-sr-only={settings.design === 'viola' && section.key === 'departures' && !boardGroups.journeys.groups.some(group => group.items.length > 0)}>
+            <header class="content-section-heading" class:section-heading-sr-only={settings.design === 'viola' && section.key === 'departures' && (onResumeJourney || !boardGroups.journeys.groups.some(group => group.items.length > 0))}>
               <div>
                 <h2 id="{sectionId}-{section.key}">{settings.design === 'viola' ? (section.key === 'departures' ? t.violaSavedDepartures : t.violaSavedJourneys) : section.title}</h2>
                 {#if section.description}<p>{section.description}</p>{/if}
@@ -730,7 +665,6 @@ let pages = $derived(getPages());
               {userLocation}
               locationRequestInFlight={walkingEtaActive ? locationRequestInFlight : false}
               walkingEtaEnabled={walkingEtaActive}
-              {openFeatureSheet}
               {t}
               {severity}
               {disruptionScope}
@@ -810,6 +744,11 @@ let pages = $derived(getPages());
 </div>
 
 <style>
+  .home-manage-pages { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+  .home-manage-pages svg { width: 17px; height: 17px; }
+  .classic-manage-pages { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+  .resume-journey { margin: 4px auto 10px; width: calc(100% - 32px); max-width: 720px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 13px; border: 1px solid var(--border); border-radius: 13px; color: var(--text); background: var(--surface-emphasis); font-weight: 650; text-align: left; cursor: pointer; }
+
   .departures-view {
     display: flex;
     flex-direction: column;

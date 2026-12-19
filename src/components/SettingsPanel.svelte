@@ -4,12 +4,12 @@
   import stationPhoto from '../assets/radhuset.webp';
   import type { ThemePreference, ResolvedTheme } from '../themes';
   import { getT } from '../stores/localeStore.svelte';
-  import { infoCircle, alertTriangle, bellIcon, locateIcon, arrowUpDown, wineIcon, calendarDaysIcon, languagesIcon, databaseBackupIcon, clockIcon, sortAlphaIcon, sortNumericIcon, busFrontIcon, mapPinIcon, downloadIcon, uploadIcon, trash2Icon } from '../icons/departureIcons';
+  import { infoCircle, alertTriangle, bellIcon, locateIcon, arrowUpDown, languagesIcon, databaseBackupIcon, clockIcon, sortAlphaIcon, sortNumericIcon, busFrontIcon, mapPinIcon, downloadIcon, uploadIcon, trash2Icon } from '../icons/departureIcons';
   import { clearLocationSession, requestLocation } from '../services/geo';
   import Sheet from './Sheet.svelte';
   import SurfaceControl from './SurfaceControl.svelte';
   import { focusBoundary } from '../lib/focusBoundary';
-  import { getSettings, subscribePersistence, retryPersistence, replaceInMemory as replaceSettingsInMemory, clearAll as clearSettings, setDisruptionAlertsEnabled, setDisruptionSeverityThreshold, setWalkingEtaEnabled, setLocationServicesEnabled, setAfterworkVenuesEnabled, setAfterworkStartHour, setEventsEnabled, setGroupingMode, setSortMode, setLanguage, setTheme, setDesign, setGroupSleeping } from '../stores/settingsStore.svelte';
+  import { getSettings, subscribePersistence, retryPersistence, replaceInMemory as replaceSettingsInMemory, clearAll as clearSettings, setDisruptionAlertsEnabled, setDisruptionSeverityThreshold, setWalkingEtaEnabled, setLocationServicesEnabled, setGroupingMode, setSortMode, setLanguage, setTheme, setDesign, setGroupSleeping } from '../stores/settingsStore.svelte';
   import { clearAll as clearPages, getActivePageId, getPages, replaceInMemory as replacePagesInMemory, setActivePage } from '../stores/pageStore.svelte';
   import { departureStore } from '../stores/departureStore.svelte';
   import { deviationStore } from '../stores/deviationStore.svelte';
@@ -534,63 +534,6 @@
               aria-label={t.groupSleeping}
               role="switch"
               aria-checked={settings.groupSleeping ?? false}
-            >
-              <span class="toggle-knob"></span>
-            </button>
-          </label>
-        </div>
-
-        <div class="feature-group">
-          <label class="toggle-row">
-            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">{@html wineIcon}</svg></span>
-            <div class="toggle-label">
-              <span class="toggle-name">{t.afterwork}</span>
-              <span class="toggle-desc">{t.afterworkVenuesDesc}</span>
-            </div>
-            <button
-              class="toggle-btn no-scale"
-              class:on={settings.afterworkVenuesEnabled ?? false}
-              onclick={() => setAfterworkVenuesEnabled(!(settings.afterworkVenuesEnabled ?? false))}
-              aria-label={t.afterwork}
-              role="switch"
-              aria-checked={settings.afterworkVenuesEnabled ?? false}
-            >
-              <span class="toggle-knob"></span>
-            </button>
-          </label>
-          {#if settings.afterworkVenuesEnabled}
-            <div class="nested-control">
-              <span class="nested-name">{t.afterworkStartTime}</span>
-              <div class="hour-selector" role="group" aria-label={t.afterworkStartTime}>
-                {#each [14, 15, 16, 17, 18, 19, 20, 21, 22, 23] as hour (hour)}
-                  <button
-                    class="hour-choice"
-                    class:active={(settings.afterworkStartHour ?? 15) === hour}
-                    onclick={() => setAfterworkStartHour(hour)}
-                    aria-pressed={(settings.afterworkStartHour ?? 15) === hour}
-                  >
-                    {hour}:00
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-
-        <div class="feature-group">
-          <label class="toggle-row">
-            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">{@html calendarDaysIcon}</svg></span>
-            <div class="toggle-label">
-              <span class="toggle-name">{t.events}</span>
-              <span class="toggle-desc">{t.eventsDesc}</span>
-            </div>
-            <button
-              class="toggle-btn no-scale"
-              class:on={settings.eventsEnabled ?? false}
-              onclick={() => setEventsEnabled(!(settings.eventsEnabled ?? false))}
-              aria-label={t.events}
-              role="switch"
-              aria-checked={settings.eventsEnabled ?? false}
             >
               <span class="toggle-knob"></span>
             </button>
@@ -1218,31 +1161,6 @@
     color: var(--text-muted);
     margin-left: auto;
     flex-shrink: 0;
-  }
-
-  .hour-selector {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 6px;
-  }
-
-  .hour-choice {
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text-secondary);
-    border-radius: 10px;
-    padding: 10px 6px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: inherit;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .hour-choice.active {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: var(--accent-subtle);
   }
 
   .theme-preview.viola-preview { gap: 0; overflow: hidden; padding: 0; border: 0; border-radius: 12px; }

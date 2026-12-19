@@ -163,18 +163,19 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/Nasta/');
   const dock = page.getByRole('navigation', { name: 'Page navigation' });
-  const manage = dock.getByRole('button', { name: 'Manage pages' });
+  const manage = page.getByRole('button', { name: 'Manage pages' });
   const editor = page.getByRole('region', { name: 'Manage pages' });
 
   await manage.click();
   await expect(editor).toBeVisible();
   const editorDock = dock;
   await expect(editorDock).toBeInViewport();
-  await expect(editorDock.getByRole('button', { name: 'Manage pages' })).toHaveAttribute('aria-current', 'page');
+  await expect(editorDock.getByRole('button', { name: 'Manage pages' })).toHaveCount(0);
   await editorDock.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(editor).toBeHidden();
   await expect(page.locator('.nearby-panel').getByRole('searchbox', { name: 'Search stops' })).toBeInViewport();
 
+  await dock.getByRole('button', { name: 'Departures', exact: true }).click();
   await manage.click();
   await expect(editor).toBeVisible();
   await editorDock.getByRole('button', { name: 'Departures', exact: true }).click();
@@ -182,7 +183,6 @@ test('Viola dock stays visible and usable in Manage pages', { tag: ['@mobile-cor
   await expect(page.getByRole('heading', { name: 'Arbete', exact: true })).toBeInViewport();
 
   await manage.click();
-  await editorDock.getByRole('button', { name: 'Manage pages' }).click();
   await expect(editor).toBeVisible();
   await editor.getByRole('button', { name: 'Close editor' }).click();
   await expect(editor).toBeHidden();
@@ -197,7 +197,7 @@ test('Viola opens Manage pages without fading or swapping surfaces on mobile', {
     await waitForEditor;
     await route.continue();
   });
-  const manage = page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Manage pages' });
+  const manage = page.getByRole('button', { name: 'Manage pages' });
   const editor = page.getByRole('region', { name: 'Manage pages' });
   const editorDock = page.getByRole('navigation', { name: 'Page navigation' });
 
@@ -236,7 +236,8 @@ test('Viola Manage pages shares the Nearby header and its transit tools', { tag:
   const nearbyPhoto = await nearbyHeader.evaluate(element => getComputedStyle(element).backgroundImage);
   expect(nearbyPhoto).toContain('radhuset');
 
-  await dock.getByRole('button', { name: 'Manage pages' }).click();
+  await dock.getByRole('button', { name: 'Departures', exact: true }).click();
+  await page.getByRole('button', { name: 'Manage pages' }).click();
   const editor = page.getByRole('region', { name: 'Manage pages' });
   const header = editor.locator('header');
   await expect(header.getByRole('heading', { name: 'Manage pages' })).toBeInViewport();
@@ -257,7 +258,7 @@ test('Viola Manage pages shares the Nearby header and its transit tools', { tag:
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
   await expect(editor).toBeHidden();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await dock.getByRole('button', { name: 'Manage pages' }).click();
+  await page.getByRole('button', { name: 'Manage pages' }).click();
   await header.getByRole('button', { name: 'Close editor' }).click();
   await expect(editor).toBeHidden();
 });
@@ -330,7 +331,7 @@ test('Viola home fits three departures above the dock and has one editor entry',
   await expect(home.locator('.content-section-heading')).toHaveClass(/section-heading-sr-only/);
   await expect(dock).toContainText('Departures');
   await expect(dock).toContainText('Map');
-  await expect(dock).toContainText('Pages');
+  await expect(dock.getByRole('button')).toHaveText(['Departures', 'Map', 'Journeys', 'Explore']);
   const controls = home.locator('.hero-tools');
   await controls.locator('summary').click();
   await expect(controls.getByRole('button', { name: 'Open SL tickets' })).toBeVisible();
@@ -376,7 +377,7 @@ test('Viola home fits three departures above the dock and has one editor entry',
   await expect(page.locator('.quick-add-drawer')).toBeHidden();
   await dock.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.locator('.nearby-panel')).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toHaveCount(0);
 });
 
 
@@ -436,7 +437,8 @@ test('Viola shares a bottom inset without clipping the home or pages scroll area
   }).toBeCloseTo(8, 0);
   expect(await dock.boundingBox()).toEqual(dockBox);
 
-  await dock.getByRole('button', { name: 'Manage pages' }).click();
+  await dock.getByRole('button', { name: 'Departures', exact: true }).click();
+  await page.getByRole('button', { name: 'Manage pages' }).click();
   const editor = page.getByRole('region', { name: 'Manage pages' });
   const list = editor.getByRole('region', { name: 'Pages', exact: true });
   await expect(list).toBeVisible();

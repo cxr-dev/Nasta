@@ -30,7 +30,6 @@
     userLocation,
     locationRequestInFlight,
     walkingEtaEnabled,
-    openFeatureSheet,
     t,
     severity = 'normal',
     disruptionScope = null,
@@ -69,7 +68,6 @@
     userLocation: [number, number] | null;
     locationRequestInFlight: boolean;
     walkingEtaEnabled: boolean;
-    openFeatureSheet?: ((segment: Segment) => void) | null;
     t: Record<string, string>;
     severity?: 'normal' | 'affected' | 'critical';
     disruptionScope?: 'departure' | 'service' | null;
@@ -422,7 +420,6 @@
               {userLocation}
               {locationRequestInFlight}
               {walkingEtaEnabled}
-              {openFeatureSheet}
               {t}
             />
           {/await}

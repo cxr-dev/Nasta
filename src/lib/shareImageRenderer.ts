@@ -57,8 +57,8 @@ export interface ShareCardRendererOptions {
 export interface JourneyLegShareData {
   transportType: TransportType;
   line: string;
-  /** Where to board — "Främre"/"Mitten"/"Bakre" recommendation, when known. */
-  platformPosition: PlatformPosition;
+  /** Historical share payloads may contain this value; do not draw it. */
+  platformPosition?: PlatformPosition;
   directionName: string;
   originName: string;
   destName: string;
@@ -876,13 +876,6 @@ function drawServiceBadge(
   return width;
 }
 
-function positionLabel(position: PlatformPosition, labels: JourneyShareLabels): string | null {
-  if (position === 'front') return labels.front;
-  if (position === 'back') return labels.back;
-  if (position === 'middle') return labels.middle;
-  return null;
-}
-
 function drawRoutePair(
   ctx: Ctx,
   origin: string,
@@ -1012,21 +1005,9 @@ function drawJourneyLegRow(
   const textX = x + 26 + badgeW + 24;
   const rightPad = 24;
 
-  const pos = positionLabel(leg.platformPosition, labels);
-  let positionW = 0;
-  if (pos) {
-    const posFont = fontString(600, 21, BODY_FONT);
-    positionW = measure(pos, posFont) + 30;
-  }
-
-  const primaryMax = width - (textX - x) - rightPad - (positionW ? positionW + 18 : 0);
+  const primaryMax = width - (textX - x) - rightPad;
   const routeText = `${leg.originName} → ${leg.destName}`;
   drawText(ctx, routeText, textX, y + 52, 700, 30, BODY_FONT, palette.text, primaryMax, measure);
-
-  if (pos) {
-    const pillX = x + width - rightPad - positionW;
-    drawPill(ctx, pos, pillX, y + 28, palette, measure, { height: 38, fontSize: 21, minWidth: positionW });
-  }
 
   const times = `${formatClockTime(leg.departureTime)}–${formatClockTime(leg.arrivalTime)}`;
   const direction = leg.directionName ? ` · ${labels.towards.replace('{dir}', leg.directionName)}` : '';

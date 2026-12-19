@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
+import { setLocale } from '../stores/localeStore.svelte';
+import DiscoverPage from './DiscoverPage.svelte';
+
+const { load, searchStops, requestLocation, prefetch } = vi.hoisted(() => ({
+  load: vi.fn(),
+  searchStops: vi.fn(),
+  requestLocation: vi.fn(),
+  prefetch: vi.fn(),
+}));
+vi.mock('../services/featureDiscoverySession', () => ({
+  loadFeatureDiscovery: load,
+  peekFeatureDiscovery: () => undefined,
+  prefetchFeatureDiscovery: prefetch,
+}));
+vi.mock('../services/geo', async importOriginal => ({
+  ...(await importOriginal<typeof import('../services/geo')>()),
+  requestLocation,
+}));
+vi.mock('../providers/init', () => ({ transitService: { searchStops } }));
+
+const slussen = { label: 'Slussen', lat: 59.32, lon: 18.071 };
+const gardet = { label: 'Gärdet', lat: 59.34, lon: 18.1 };
+
+afterEach(() => cleanup());
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  load.mockResolvedValue([]);
+  setLocale('sv');
+});
+
+describe('Upptäck', () => {
+  it('switches from a map preselection to a manually searched station without requesting GPS', async () => {
+    searchStops.mockResolvedValue([{ id: 'sl:2', name: 'Gärdet', locationType: 'stop', coord: [gardet.lat, gardet.lon] }]);
+    const view = render(DiscoverPage, { props: { context: slussen } });
+    await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: slussen.lat, lon: slussen.lon, mode: 'beer' }));
+    expect(prefetch).not.toHaveBeenCalled();
+    await fireEvent.click(view.getByRole('button', { name: /Nära Slussen/ }));
+    await fireEvent.input(view.getByRole('searchbox'), { target: { value: 'Gär' } });
+    await fireEvent.click(await view.findByRole('button', { name: /^Gärdet$/ }));
+    await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: gardet.lat, lon: gardet.lon, mode: 'beer' }));
+    expect(requestLocation).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(view.getByRole('button', { name: /Nära Gärdet/ }));
+  });
+
+  it('uses the trip destination and preserves the Events tab when the map sends a new area', async () => {
+    const view = render(DiscoverPage, { props: { journeyDestination: gardet } });
+    await fireEvent.click(view.getByRole('button', { name: /Välj område/ }));
+    await fireEvent.click(view.getByRole('button', { name: /Resans mål.*Gärdet/ }));
+    await fireEvent.click(await view.findByRole('tab', { name: 'Evenemang' }));
+    await view.rerender({ context: slussen, journeyDestination: gardet });
+    await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: slussen.lat, lon: slussen.lon, mode: 'events' }));
+    expect(view.getByRole('tab', { name: 'Evenemang' }).getAttribute('aria-selected')).toBe('true');
+    expect(requestLocation).not.toHaveBeenCalled();
+  });
+
+  it('makes GPS opt-in and explains how to continue when permission is denied', async () => {
+    requestLocation.mockResolvedValue(null);
+    const view = render(DiscoverPage);
+    await fireEvent.click(view.getByRole('button', { name: /Välj område/ }));
+    expect(requestLocation).not.toHaveBeenCalled();
+    await fireEvent.click(view.getByRole('button', { name: 'Använd min plats' }));
+    expect(requestLocation).toHaveBeenCalledTimes(1);
+    expect(await view.findByText(/fortfarande söka efter en station/)).toBeTruthy();
+    expect(view.getByRole('searchbox')).toBeTruthy();
+  });
+});

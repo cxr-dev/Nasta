@@ -14,7 +14,7 @@
   import TransportIcon from './TransportIcon.svelte';
 
   type Snap = 'peek' | 'half' | 'full';
-  let { stop, stops, query, searching, searchError, onQuery, onPick, onOpenDeparture, onClear, formatDistance, mapPage = false, active = true, nearestStop = null, nearestPreview = [] }: {
+  let { stop, stops, query, searching, searchError, onQuery, onPick, onOpenDeparture, onExploreStop, onClear, formatDistance, mapPage = false, active = true, nearestStop = null, nearestPreview = [] }: {
     stop: TransitStopSearchResult | null;
     stops: TransitStopSearchResult[];
     query: string;
@@ -22,6 +22,7 @@
     searchError: string | null;
     onQuery: (query: string) => void;
     onPick: (stop: TransitStopSearchResult) => void;
+    onExploreStop?: (stop: TransitStopSearchResult, trigger: HTMLElement) => void;
     onOpenDeparture?: (stop: TransitStopSearchResult, departure: TransitDeparture, trigger: DepartureTrigger) => void;
     onClear: () => void;
     formatDistance: (stop: TransitStopSearchResult) => string;
@@ -284,7 +285,11 @@
     <header class="drawer-header">
       <div class="stop-heading">
         <h2 tabindex="-1" bind:this={stopHeading}>{stop.name}</h2>
-        <span>{formatDistance(stop) || t.departures}</span>
+        {#if stop.coord && onExploreStop}
+          <button type="button" class="explore-stop" onclick={(event) => { if (stop) onExploreStop?.(stop, event.currentTarget); }}>{t.exploreNearStop.replace('{stop}', stop.name)}</button>
+        {:else}
+          <span>{formatDistance(stop) || t.departures}</span>
+        {/if}
       </div>
       <button type="button" class="drawer-action" bind:this={searchButton} aria-label={t.mapStopSearch} onclick={() => beginSearch(true)}>{@render searchIcon()}</button>
       {@render star(stop)}
@@ -386,6 +391,8 @@
 </section>
 
 <style>
+  .explore-stop { display: block; min-height: 44px; padding: 1px 3px 1px 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 650; text-align: left; cursor: pointer; }
+
   .map-drawer {
     --dock-inset: 0px;
     --actual-inset: max(var(--dock-inset), var(--keyboard-inset, 0px));

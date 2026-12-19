@@ -3,10 +3,10 @@ import type {
   JourneyLeg,
   JourneyRouteType,
   JourneySearchRequest,
-  PlatformPosition,
+  PlatformAdviceContext,
 } from '../types/journey';
 import type { TransportType } from '../types/page';
-import { getPlatformPosition } from './platformPosition';
+import { findVerifiedPlatformAdvice } from './platformPosition';
 import { parseSlTimestamp } from './slApi';
 
 type ParsedConnection = NonNullable<Journey['connections']>[number] & {
@@ -206,6 +206,7 @@ interface TripLegStop {
   name: string;
   disassembledName: string;
   type: string;
+  parent?: { id?: string; type?: string };
   departureTimePlanned?: string;
   arrivalTimePlanned?: string;
 }
@@ -245,6 +246,7 @@ interface TripLeg {
     disassembledName?: string;
     name?: string;
     product?: { name?: string; disassembledName?: string; class?: number };
+    destination?: { id?: string };
   };
   /** Stop sequence contains intermediate stops */
   stopSequence?: TripLegStop[];
@@ -370,14 +372,14 @@ function journeyFingerprint(journey: Journey): string {
  * Search for journeys between an origin and destination.
  * Uses coordinate-based trip query when address coords available,
  * falls back to SL stop-finder for stop name queries.
- * Returns up to 3 journey options with legs, duration, and platform position.
+ * Returns up to 3 journey options with legs and durations.
  */
 export async function searchJourneys(
   req: JourneySearchRequest,
 ): Promise<Journey[]> {
   const { origin, dest, originCoord, destCoord, signal } = req;
 
-  // Geocode for coordinates (platform position)
+  // Resolve search coordinates before requesting journey alternatives.
   let oCoord = originCoord;
   let dCoord = destCoord;
   if (!oCoord || !dCoord) {
@@ -443,6 +445,7 @@ export async function searchJourneys(
     let lastArrival = 0;
     let transitIndex = 0;
 
+    const transitLegs: TripLeg[] = [];
     for (const rawLeg of rawLegs) {
       const connection = connectionForLeg(rawLeg, transitIndex, origin, dest);
       if (connection) {
@@ -495,18 +498,6 @@ export async function searchJourneys(
           !(index === sequenceStops.length - 1 && stop === destName),
       );
 
-      // Platform position — use origin/destination coordinates
-      let platformPos: PlatformPosition = 'middle';
-      if (oCoord && dCoord) {
-        platformPos = getPlatformPosition(
-          oCoord[0],
-          oCoord[1],
-          dCoord[0],
-          dCoord[1],
-          directionCode,
-        );
-      }
-
       legs.push({
         originName,
         destName,
@@ -519,15 +510,35 @@ export async function searchJourneys(
         arrivalTime: arrTime,
         durationMin,
         stops,
-        platformPosition: platformPos,
       });
 
       firstDeparture = Math.min(firstDeparture, depTime);
       lastArrival = Math.max(lastArrival, arrTime);
+      transitLegs.push(rawLeg);
       transitIndex += 1;
     }
 
     if (legs.length === 0 || !Number.isFinite(firstDeparture) || !Number.isFinite(lastArrival) || lastArrival < firstDeparture) continue;
+    for (const [index, leg] of legs.entries()) {
+      if (!['metro', 'train', 'tram'].includes(leg.transportType)) continue;
+      const arrival = transitLegs[index].destination;
+      const nextBoard = transitLegs[index + 1]?.origin;
+      if (arrival?.type !== 'platform' || nextBoard?.type !== 'platform' ||
+          !arrival.parent?.id || arrival.parent.id !== nextBoard.parent?.id) continue;
+      const directionId = transitLegs[index].transportation?.destination?.id;
+      if (!directionId) continue;
+      // The planner has no selected exit ID. Match only a known next platform,
+      // never an inferred exit or a similarly named stop.
+      const context: PlatformAdviceContext = {
+        stationId: arrival.parent.id,
+        platformId: arrival.id,
+        line: leg.line,
+        directionId,
+        kind: 'transfer',
+        targetId: nextBoard.id,
+      };
+      if (findVerifiedPlatformAdvice(context)) leg.platformAdvice = context;
+    }
     const transfers = Math.max(0, legs.length - 1);
     const totalDuration = Math.max(1, Math.ceil((lastArrival - firstDeparture) / 60_000));
 

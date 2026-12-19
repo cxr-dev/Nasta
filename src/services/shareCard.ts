@@ -19,7 +19,7 @@ interface CachedShareCard extends ShareCard {
 }
 
 const CARD_TTL_MS = 10 * 60 * 1000;
-const CACHE_PREFIX = "share-card:";
+const CACHE_PREFIX = "share-card:v2:"; // Invalidate pre-verification journey images.
 
 export function shareCardCacheKey(data: ShareCardData, theme: ResolvedTheme): string {
   return `${CACHE_PREFIX}${theme}:${JSON.stringify(data)}`;

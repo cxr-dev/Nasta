@@ -1,7 +1,5 @@
 <script lang="ts">
-  import type { TransportType } from '../types/page';
   import TransportIcon from './TransportIcon.svelte';
-  import TrainPosition from './TrainPosition.svelte';
   import { getT } from '../stores/localeStore.svelte';
   import gsap from 'gsap';
   import { tick } from 'svelte';
@@ -22,6 +20,7 @@
     onMoreActions,
     moreActionsLabel,
     onShare,
+    reviewOnly = false,
   }: {
     journeyMeta: JourneyMeta;
     segmentId?: string;
@@ -33,6 +32,7 @@
     onMoreActions?: (trigger: HTMLElement) => void;
     moreActionsLabel?: string;
     onShare?: () => void;
+    reviewOnly?: boolean;
   } = $props();
 
   let t = $derived(getT());
@@ -51,7 +51,7 @@
   let selectedLegIndex = $state(-1);
   let expandedStopsLegIndex = $state<number | null>(null);
   let activeLegIndex = $derived.by(() => {
-    if (journeyMeta.status !== 'active') return -1;
+    if (reviewOnly || journeyMeta.status !== 'active') return -1;
     const index = displayLegs.findIndex((leg) => now < leg.arrivalTime);
     return index === -1 ? Math.max(0, displayLegs.length - 1) : index;
   });
@@ -62,11 +62,12 @@
       ? (t.journeyActive ?? 'Pågående resa')
       : ''
   );
-  let panelId = $derived(`journey-details-${journeyMeta.journeyId}`);
+  const instanceId = $props.id();
+  const panelId = `journey-details-${instanceId}`;
 
   function formatTime(ms: number): string {
     const d = new Date(ms);
-    return d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
   }
 
   function formatDuration(min: number): string {
@@ -151,10 +152,6 @@
     return (t.journeyTowards ?? 'toward {destination}').replace('{destination}', destination);
   }
 
-  function hasTrainPosition(transportType: TransportType): boolean {
-    return transportType === 'metro' || transportType === 'train' || transportType === 'tram';
-  }
-
   let panelEl: HTMLDivElement | undefined = $state();
   let collapsing = $state(false);
 
@@ -180,7 +177,7 @@
   }
 
   $effect(() => {
-    if (!isExpanded || !panelEl) return;
+    if (reviewOnly || !isExpanded || !panelEl) return;
     const rm = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (rm) return;
     gsap.fromTo(panelEl,
@@ -195,6 +192,7 @@
   class="journey-card"
   data-segment-id={segmentId}
   class:expanded={isExpanded}
+  class:review-only={reviewOnly}
   class:active={journeyMeta.status === 'active'}
   role="group"
   use:longPress={{ onLongPress: (event) => {
@@ -212,6 +210,7 @@
     }
   }}
 >
+  {#if !reviewOnly}
   <button
     class="card-main"
     type="button"
@@ -257,9 +256,11 @@
 
     </div>
   </button>
+  {/if}
 
-  {#if isExpanded || collapsing}
+  {#if isExpanded || collapsing || reviewOnly}
     <div id={panelId} class="expanded-panel" class:collapsing bind:this={panelEl}>
+      {#if !reviewOnly}
       <div class="journey-detail-header">
         {#if journeyMeta.status === 'active'}
           <span class="active-now">{t.journeyCurrentLeg ?? 'Nuvarande del'}</span>
@@ -286,6 +287,7 @@
           </button>
         </div>
       </div>
+      {/if}
       <div class="journey-detail-summary" aria-label={t.journeyOverview ?? 'Journey overview'}>
         <span><strong>{formatTime(depTime)}</strong><small>{t.journeyDepart ?? 'departs'}</small></span>
         <span><strong>{formatTime(arrTime)}</strong><small>{t.journeyArrive ?? 'arrives'}</small></span>
@@ -345,12 +347,6 @@
                     {/if}
                   </div>
                 {/if}
-                {#if hasTrainPosition(leg.transportType)}
-                  <div class="leg-position">
-                    <span>{t.journeyBestPosition ?? 'Best place on the train'}</span>
-                    <TrainPosition position={leg.platformPosition} />
-                  </div>
-                {/if}
               </div>
             </button>
             {#if i === focusedLegIndex && leg.stops && leg.stops.length > 0}
@@ -385,6 +381,7 @@
           </li>
         {/each}
       </ol>
+      {#if !reviewOnly}
       <div class="journey-actions">
         <div class="journey-next-step">
           <span class="next-step-label">{t.journeyNextStep ?? 'Next step'}</span>
@@ -416,11 +413,13 @@
           {/if}
         {/if}
       </div>
+      {/if}
     </div>
   {/if}
 </article>
 
 <style>
+  .journey-card.review-only { border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
   .journey-card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -815,13 +814,6 @@
     text-overflow: ellipsis;
   }
 
-  .leg-position {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-muted);
-    font-size: 11px;
-  }
 
   .stop-preview {
     display: flex;
