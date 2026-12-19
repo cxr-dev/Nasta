@@ -51,6 +51,27 @@ describe('resolveDepartureRoute', () => {
     expect(trip.searchParams.get('gen_c')).toBe('true');
   });
 
+  it('renders bus 2 towards Sofia using the actual terminal Barnängen', async () => {
+    const from = [59.32994, 18.073259] as [number, number];
+    const to = [59.309777, 18.096741];
+    const terminal = { ...platform('Barnängen', to), parent: {
+      ...platform('Barnängen', to).parent, properties: { stopId: '18010881' },
+    } };
+    const exact = {
+      transportation: { disassembledName: '2', destination: { id: '18010881', name: 'Sofia' } },
+      origin: platform('Karl XII:s torg', from), destination: terminal,
+      stopSequence: [platform('Karl XII:s torg', from), terminal], coords: [from, to],
+    };
+    const wrong = { ...exact, transportation: { ...exact.transportation, destination: { id: '18001299', name: 'Sofia' } } };
+    planner([{ journeys: [{ legs: [wrong] }, { legs: [exact] }] }], [
+      { id: gid(1299), name: 'Stockholm, Sofia', disassembledName: 'Sofia', type: 'stop', coord: [59.309951, 18.096229] },
+    ]);
+    const result = await resolveDepartureRoute({ id: 'sl:1023', name: 'Karl XII:s torg', coord: from }, 'Sofia', '2', 1);
+    expect(result.kind).toBe('geometry');
+    expect(result.points.map(point => point.name)).toEqual(['Karl XII:s torg', 'Barnängen']);
+    expect(result.geometry).toEqual([from, to]);
+  });
+
   it('does not re-pad a global origin id', async () => {
     const fetch = planner();
     await resolveDepartureRoute({ ...origin, id: gid(9221) }, 'Ropsten', '13', 1);

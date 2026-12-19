@@ -3,17 +3,18 @@
   import { createHistoryView } from '../lib/historyView';
   import { getT } from '../stores/localeStore.svelte';
   import { resolveDepartureRoute } from '../services/departureRoute';
-  import type { DepartureDetail } from '../types/departureDetail';
+  import type { DepartureDetail, DepartureTrigger } from '../types/departureDetail';
   import type { TransitStopSearchResult } from '../providers/types';
   import NearbyMap from './NearbyMap.svelte';
   import TransportIcon from './TransportIcon.svelte';
   import SurfaceControl from './SurfaceControl.svelte';
 
-  let { detail, onClose }: { detail: DepartureDetail; onClose: () => void } = $props();
+  let { detail, trigger, onClose }: { detail: DepartureDetail; trigger: DepartureTrigger; onClose: () => void } = $props();
   const t = $derived(getT());
   const noLocation = { position: null, accuracy: null, isLoading: false, access: 'unknown' } as const;
   const panelId = $props.id();
   let dialog: HTMLDialogElement;
+  let initialFocus: HTMLElement;
   let historyView: ReturnType<typeof createHistoryView> | undefined;
   let result = $state<Awaited<ReturnType<typeof resolveDepartureRoute>> | null>(null);
   let expanded = $state(false);
@@ -38,15 +39,36 @@
   const title = $derived(`${detail.line} ${t.violaTowards.toLocaleLowerCase()} ${detail.destination}`);
 
   onMount(() => {
-    const trigger = document.activeElement;
     historyView = createHistoryView('departure-detail', {
       onEnter: () => {},
-      onExit: () => { dialog.close(); onClose(); void tick().then(() => { if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true }); }); },
+      onExit: () => {
+        dialog.close();
+        onClose();
+        void tick().then(restoreDepartureFocus);
+      },
     });
     dialog.showModal();
+    if (trigger.pointer) initialFocus.focus({ preventScroll: true });
     historyView.enter();
     return () => { dialog.close(); historyView?.destroy(); };
   });
+
+  function restoreDepartureFocus() {
+    const { element, pointer } = trigger;
+    if (!element.isConnected || element.disabled) return;
+    if (pointer && (element !== document.activeElement || element.matches(':focus-visible'))) {
+      element.setAttribute('data-trip-pointer-focus', '');
+      const clearMarker = () => {
+        element.removeAttribute('data-trip-pointer-focus');
+        element.removeEventListener('keydown', clearMarker);
+        element.removeEventListener('blur', clearMarker);
+      };
+      element.addEventListener('keydown', clearMarker);
+      element.addEventListener('blur', clearMarker);
+    }
+    element.focus({ preventScroll: true });
+    if (element !== document.activeElement) element.removeAttribute('data-trip-pointer-focus');
+  }
 
   $effect(() => {
     loadAttempt;
@@ -67,7 +89,7 @@
   $effect(() => {
     if (mapReady && hasLine && !initialFit) {
       initialFit = true;
-      showRoute();
+      resetViewToken += 1;
     }
   });
 
@@ -117,12 +139,18 @@
     {#if mapFailed}
       <div class="map-state" role="status">{t.mapUnavailable}<button type="button" onclick={() => { mapFailed = false; mapAttempt += 1; initialFit = false; }}>{t.retry}</button></div>
     {/if}
-    {#if hasLine && !mapFailed}
-      <p class="map-note">{result?.kind === 'approximate' ? t.tripApproximateRoute : t.tripPlannedRoute}</p>
+    {#if !mapFailed}
+      {#if !result}
+        <p class="map-note" role="status">{t.tripLoadingRoute}</p>
+      {:else if !hasLine}
+        <div class="map-state"><span role="status">{t.tripRouteUnavailable}</span><button type="button" onclick={() => loadAttempt += 1}>{t.retry}</button></div>
+      {:else}
+        <p class="map-note">{result.kind === 'approximate' ? t.tripApproximateRoute : t.tripPlannedRoute}</p>
+      {/if}
     {/if}
   </div>
 
-  <section class="trip-drawer" class:expanded aria-label={t.tripRouteStops}>
+  <section class="trip-drawer" class:expanded bind:this={initialFocus} tabindex="-1" aria-label={t.tripRouteStops}>
     <button type="button" class="drawer-handle" bind:this={drawerHandle} aria-expanded={expanded} aria-controls={panelId}
       aria-label={expanded ? t.tripCollapseStops : t.tripExpandStops}
       onpointerdown={(event) => { dragStart = event.clientY; dragHandled = false; event.currentTarget.setPointerCapture(event.pointerId); }}
@@ -177,6 +205,7 @@
   .map-note, .map-state { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(65px + env(safe-area-inset-top, 0px)); max-width: calc(100% - 85px); padding: 7px 10px; border-radius: 11px; background: var(--surface); color: var(--text-secondary); font-size: .79rem; }
   .map-state { display: grid; gap: 9px; }
   .trip-drawer { position: absolute; bottom: 0; left: 50%; width: min(100%, 560px); max-height: calc(100% - 116px - env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; padding: 0 12px max(8px, env(safe-area-inset-bottom, 0px)); background: var(--surface); border-radius: 24px 24px 0 0; border: 1px solid var(--border); box-shadow: 0 -12px 32px #0003; }
+  .trip-drawer:focus { outline: none; }
   .trip-drawer.expanded { max-height: calc(100% - 87px - env(safe-area-inset-top, 0px)); }
   .drawer-handle { flex: 0 0 44px; width: 100%; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
   .drawer-handle span { display: block; width: 42px; height: 4px; background: var(--text-muted); opacity: .8; border-radius: 99px; }

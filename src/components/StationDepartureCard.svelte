@@ -54,7 +54,7 @@
     interactive?: boolean;
     isExpanded?: boolean;
     controls?: string;
-    onactivate?: () => void;
+    onactivate?: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     onprefetch?: () => void;
   } = $props();
 

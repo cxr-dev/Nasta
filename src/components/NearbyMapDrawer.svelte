@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { departureTrigger, type DepartureTrigger } from "../types/departureDetail";
   import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte';
   import type { TransportType } from '../types/page';
   import { readMapStopHistory, recordMapStop, saveMapStopHistory, toggleMapFavorite } from '../services/mapStopHistory';
@@ -21,7 +22,7 @@
     searchError: string | null;
     onQuery: (query: string) => void;
     onPick: (stop: TransitStopSearchResult) => void;
-    onOpenDeparture?: (stop: TransitStopSearchResult, departure: TransitDeparture) => void;
+    onOpenDeparture?: (stop: TransitStopSearchResult, departure: TransitDeparture, trigger: DepartureTrigger) => void;
     onClear: () => void;
     formatDistance: (stop: TransitStopSearchResult) => string;
     mapPage?: boolean;
@@ -343,7 +344,7 @@
         <ul class="departure-rows" aria-label={t.departures}>
           {#each visibleDepartures as departure (departure.id)}
             <li>
-              <button type="button" class="departure-row" disabled={!onOpenDeparture} aria-label={`${t.tripShowRoute}: ${departure.line} ${departure.destination} · ${countdown(departure)}`} onclick={() => { if (stop) onOpenDeparture?.(stop, departure); }}>
+              <button type="button" class="departure-row" disabled={!onOpenDeparture} aria-label={`${t.tripShowRoute}: ${departure.line} ${departure.destination} · ${countdown(departure)}`} onclick={(event) => { if (stop) onOpenDeparture?.(stop, departure, departureTrigger(event)); }}>
               <span class="line-number">
                 <TransportIcon type={getTransportType(departure.transportMode)} size={14} ariaLabel={modeNames[getTransportType(departure.transportMode)]} />{departure.line}
               </span>

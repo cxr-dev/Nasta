@@ -90,16 +90,24 @@ function matchDepartureLeg(
   const last = sequence[sequence.length - 1];
   const originName = canonicalStopName(origin.name);
   const destinationName = canonicalStopName(destination);
-  if (!hasStopName(first, originName) || !hasStopName(last, destinationName)) return null;
-  if ((leg.origin?.name && !hasStopName(leg.origin, originName)) ||
-    (leg.destination?.name && !hasStopName(leg.destination, destinationName))) return null;
+  if (!hasStopName(first, originName) || (leg.origin?.name && !hasStopName(leg.origin, originName))) return null;
+  const lastName = last?.parent?.disassembledName || last?.disassembledName || last?.name || '';
+  if (!lastName || (leg.destination?.name && !hasStopName(leg.destination, canonicalStopName(lastName)))) return null;
+
+  // A vehicle's headsign can differ from the physical boarding/alighting stop
+  // name. E.g. bus 2 towards Sofia terminates at the stop named Barnängen.
+  if (!hasStopName(last, destinationName)) {
+    const headsign = leg.transportation?.destination;
+    const terminalId = last?.parent?.properties?.stopId ?? last?.properties?.stopId;
+    if (!hasStopName(headsign, destinationName) || !headsign?.id || headsign.id !== terminalId) return null;
+  }
 
   const start = stopCoord(first) ?? stopCoord(leg.origin);
   const end = stopCoord(last) ?? stopCoord(leg.destination);
   if (!nearEnough(origin.coord, start) || !nearEnough(destinationCoord, end)) return null;
 
   const points = sequence.map((stop, index): RoutePoint => ({
-    name: index === 0 ? origin.name : index === sequence.length - 1 ? destination :
+    name: index === 0 ? origin.name : index === sequence.length - 1 ? lastName :
       stop?.parent?.disassembledName || stop?.parent?.name || (stop?.type !== "platform" ? stop?.disassembledName : undefined) || stop?.name || "",
     coord: index === 0 ? start ?? origin.coord : index === sequence.length - 1 ? end ?? destinationCoord : stopCoord(stop),
   }));

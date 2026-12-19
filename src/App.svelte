@@ -17,7 +17,7 @@
   let locale = $derived(getLocale());
   import { transitService } from './providers/init';
   import type { Page, Segment, Stop, TransportType, SegmentDirection } from './types/page';
-  import type { DepartureDetail as DepartureDetailModel } from './types/departureDetail';
+  import type { DepartureDetail as DepartureDetailModel, DepartureTrigger } from './types/departureDetail';
   import type { TransitStopSearchResult } from './providers/types';
   import { DEFAULT_JOURNEY_ROUTE_TYPE } from './services/journeyService';
   
@@ -66,8 +66,8 @@
   let editorRequested = $state(false);
   let editorMapOpen = $state(false);
   let settingsRequested = $state(false);
-  let tripDetail = $state<DepartureDetailModel | null>(null);
-  const openTripDetail = (detail: DepartureDetailModel) => { tripDetail = detail; };
+  let tripDetail = $state<{ detail: DepartureDetailModel; trigger: DepartureTrigger } | null>(null);
+  const openTripDetail = (detail: DepartureDetailModel, trigger: DepartureTrigger) => { tripDetail = { detail, trigger }; };
   const closeTripDetail = () => { tripDetail = null; };
   let showSettings = $state(false);
   let showQuickAdd = $state(false);
@@ -1594,10 +1594,10 @@ function closeSettingsPanel() {
     {/if}
 
     {#if tripDetail}
-      {@const detail = tripDetail}
+      {@const { detail, trigger } = tripDetail}
       <DeferredSurface contained load={() => import('./components/DepartureDetail.svelte')} onClose={closeTripDetail}>
         {#snippet children(DepartureDetail)}
-          <DepartureDetail {detail} onClose={closeTripDetail} />
+          <DepartureDetail {detail} {trigger} onClose={closeTripDetail} />
         {/snippet}
       </DeferredSurface>
     {/if}
@@ -1790,6 +1790,10 @@ function closeSettingsPanel() {
     outline-offset: 2px;
   }
   :global(:focus:not(:focus-visible)) {
+    outline: none;
+  }
+
+  :global([data-trip-pointer-focus]:focus) {
     outline: none;
   }
 
