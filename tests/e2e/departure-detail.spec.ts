@@ -218,9 +218,12 @@ test('line 1 draws to Essingetorget from Karta and saved departures, not just to
       { id: 1175, name: 'Östhammarsgatan', lat: from[0], lon: from[1], transport_modes: ['BUS'] },
     ] });
     if (url.pathname.includes('/departures')) return route.fulfill({ json: { departures } });
-    if (url.pathname.endsWith('/stop-finder')) return route.fulfill({ json: { locations: [
-      { type: 'stop', id: '9091001000009811', disassembledName: 'Stora Essingen', isBest: true, coord: broparken },
-      { type: 'stop', id: '9091001001001280', disassembledName: 'Stora Essingen (Essingetorget)', coord: essingetorget },
+    if (url.pathname.endsWith('/stop-finder')) return route.fulfill({ json: { locations:
+      url.searchParams.get('name_sf') === 'Östhammarsgatan' ? [
+        { type: 'stop', id: '9091001000001175', name: 'Östhammarsgatan', disassembledName: 'Östhammarsgatan', coord: from, productClasses: [5] },
+      ] : [
+      { type: 'stop', id: '9091001000009811', name: 'Stora Essingen', disassembledName: 'Stora Essingen', isBest: true, coord: broparken },
+      { type: 'stop', id: '9091001001001280', name: 'Stora Essingen (Essingetorget)', disassembledName: 'Stora Essingen (Essingetorget)', coord: essingetorget },
     ] } });
     if (url.pathname.endsWith('/trips')) {
       const qualified = url.searchParams.get('name_destination') === '9091001001001280';
