@@ -289,9 +289,14 @@ test('Browse stops handles departures sharing a line, direction and minute', { t
   await station.click();
   const boardRows = page.locator('.board-panel .station-board-panel');
   await expect(boardRows).toHaveCount(3);
-  await boardRows.nth(1).getByRole('button').click();
-  await expect(boardRows.nth(1)).toHaveClass(/open/);
-  await expect(boardRows.first()).not.toHaveClass(/open/);
+  const secondDeparture = boardRows.nth(1).getByRole('button');
+  await secondDeparture.click();
+  const tripDetail = page.getByRole('dialog', { name: '10 towards Kungsträdgården' });
+  await expect(tripDetail.getByTestId('trip-ticket')).toContainText('Kungsträdgården');
+  await tripDetail.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(tripDetail).toHaveCount(0);
+  await expect(secondDeparture).toBeFocused();
+  await expect(boardRows).toHaveCount(3);
   await page.locator('.board-panel').getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('.nearby-panel').getByRole('textbox', { name: 'Search stops' })).toBeInViewport();
   await page.locator('.nearby-panel').getByRole('button', { name: 'Back to pages' }).click();
