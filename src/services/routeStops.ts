@@ -248,7 +248,6 @@ export function clearRouteStopsCache(): void {
   inFlight.clear();
   coordCache.clear();
   coordInFlight.clear();
-  routeGeometryCache.clear();
   departureRouteCache.clear();
 }
 
@@ -323,51 +322,6 @@ export async function resolveRoutePoints(
 
 export const ROUTE_GEOMETRY_TTL_MS = 60 * 60 * 1000;
 export const departureRouteCache = new Map<string, { route: DepartureRoute; ts: number }>();
-const routeGeometryCache = new Map<string, { coords: [number, number][] | null; ts: number }>();
-
-/** Resolve the selected line's real SL trip geometry, if the journey planner provides it. */
-export async function resolveRouteGeometry(
-  originName: string,
-  destinationName: string,
-  line: string,
-  signal?: AbortSignal,
-): Promise<[number, number][] | null> {
-  if (signal?.aborted) return null;
-  const key = `${originName.toLocaleLowerCase()}|${line}|${destinationName.toLocaleLowerCase()}`;
-  const cached = routeGeometryCache.get(key);
-  if (cached !== undefined) {
-    if (Date.now() - cached.ts < ROUTE_GEOMETRY_TTL_MS) return cached.coords;
-    routeGeometryCache.delete(key);
-  }
-
-  try {
-    const [originId, destinationId] = await Promise.all([
-      resolveStopGlobalId(originName, signal),
-      resolveStopGlobalId(destinationName, signal),
-    ]);
-    if (!originId || !destinationId || signal?.aborted) return null;
-    let journeys = await fetchTripJourneys(originId, destinationId, "&max_changes=0", signal, true);
-    let match = findLineLeg(journeys, line, true);
-    if (!match) {
-      journeys = await fetchTripJourneys(originId, destinationId, "", signal, true);
-      match = findLineLeg(journeys, line, true);
-    }
-    const coords = match?.coords?.filter((point): point is [number, number] =>
-      Array.isArray(point) && point.length >= 2 &&
-      Number.isFinite(point[0]) && Math.abs(point[0]) <= 90 &&
-      Number.isFinite(point[1]) && Math.abs(point[1]) <= 180,
-    ) ?? [];
-    if (coords.length < 2) {
-      if (!signal?.aborted) routeGeometryCache.set(key, { coords: null, ts: Date.now() });
-      return null;
-    }
-    routeGeometryCache.set(key, { coords, ts: Date.now() });
-    return coords;
-  } catch {
-    return null;
-  }
-}
-
 /** Clear only the coordinate cache (keeps stop-sequence cache warm). */
 export function clearRouteCoordCache(): void {
   coordCache.clear();

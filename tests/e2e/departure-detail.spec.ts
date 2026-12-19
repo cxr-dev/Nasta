@@ -9,6 +9,7 @@ const sites = [
 ];
 
 test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.title.startsWith('line 1 draws')) return;
   const shape = !testInfo.title.includes('approximate');
   await page.route('**/*.integration.sl.se/**', route => {
     const path = new URL(route.request().url()).pathname;
@@ -195,4 +196,75 @@ test('the map explains an unavailable route and can retry without closing the ti
   await dialog.getByTestId('trip-route-map').getByRole('button', { name: 'Retry' }).click();
   await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+/);
   await expect(dialog.getByText('The route could not be displayed right now.')).toBeHidden();
+});
+
+test('line 1 draws to Essingetorget from Karta and saved departures, not just to Broparken', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  const from = [59.342929, 18.11035];
+  const broparken = [59.32407, 17.994594];
+  const essingetorget = [59.320559, 17.98844];
+  const terminal = (name: string, coord: number[], stopId: string) => ({
+    type: 'platform', name, coord, parent: { type: 'stop', disassembledName: name, properties: { stopId } },
+  });
+  const first = { name: 'Östhammarsgatan', coord: from };
+  const partial = terminal('Broparken', broparken, '18010455');
+  const end = terminal('Essingetorget', essingetorget, '18010736');
+  const departures = [{ line: { designation: '1', name: '1', transport_mode: 'BUS' },
+    direction_code: 1, destination: 'Stora Essingen', display: '7 min',
+    scheduled: new Date(Date.now() + 420000).toISOString(),
+    expected: new Date(Date.now() + 420000).toISOString() }];
+  await page.route('**/*.integration.sl.se/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/sites')) return route.fulfill({ json: [
+      { id: 1175, name: 'Östhammarsgatan', lat: from[0], lon: from[1], transport_modes: ['BUS'] },
+    ] });
+    if (url.pathname.includes('/departures')) return route.fulfill({ json: { departures } });
+    if (url.pathname.endsWith('/stop-finder')) return route.fulfill({ json: { locations: [
+      { type: 'stop', id: '9091001000009811', disassembledName: 'Stora Essingen', isBest: true, coord: broparken },
+      { type: 'stop', id: '9091001001001280', disassembledName: 'Stora Essingen (Essingetorget)', coord: essingetorget },
+    ] } });
+    if (url.pathname.endsWith('/trips')) {
+      const qualified = url.searchParams.get('name_destination') === '9091001001001280';
+      return route.fulfill({ json: { journeys: [{ legs: [{
+        transportation: { disassembledName: '1', destination: { id: '18010736', name: 'Stora Essingen' } },
+        origin: first, destination: qualified ? end : partial,
+        coords: qualified ? [from, broparken, essingetorget] : [from, broparken],
+        stopSequence: qualified ? [first, partial, end] : [first, partial],
+      }] }] } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/basemaps.cartocdn.com/**', route => route.fulfill({ json: {
+    version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f5e9d8' } }],
+  } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', theme: 'dark', language: 'en', locationServicesEnabled: false }));
+    localStorage.setItem('nasta_routes', JSON.stringify([{ id: 'detail-page', name: 'Home', segments: [{
+      id: 'bus-one', line: '1', lineName: '1', transportType: 'bus',
+      direction: { code: 1, destination: 'Stora Essingen', stopPointId: '' },
+      fromStop: { id: 'sl:1175', siteId: '1175', name: 'Östhammarsgatan', coord: [59.342929, 18.11035] },
+      toStop: { id: 'sl:9811', siteId: '9811', name: 'Stora Essingen', coord: [59.324107, 17.993767] },
+    }] }]));
+  });
+  await page.goto('/Nasta/');
+  const navigation = page.getByRole('navigation', { name: 'Page navigation' });
+  await navigation.getByRole('button', { name: 'Map', exact: true }).click();
+  const drawer = page.getByRole('region', { name: 'Departure panel' });
+  await drawer.getByRole('searchbox').fill('Östhammarsgatan');
+  await drawer.getByRole('button', { name: /Östhammarsgatan/ }).first().click();
+  await drawer.getByRole('button', { name: /Show route: 1 Stora Essingen/ }).first().click();
+  const dialog = page.getByRole('dialog', { name: '1 towards Stora Essingen' });
+  await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+L.+/);
+  await dialog.getByRole('button', { name: 'Show stops', exact: true }).last().click();
+  await expect(dialog.getByTestId('trip-stop-list').locator('li').last()).toContainText('Essingetorget');
+  await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Departures', exact: true }).click();
+  const home = page.locator('.home-nearby');
+  await expect(home.locator('.home-nearby-map')).toHaveAttribute('data-has-route', 'true');
+  await home.getByRole('button', { name: 'Expand map fullscreen' }).click();
+  const homeMap = page.getByRole('dialog', { name: 'Around Östhammarsgatan' });
+  await expect(homeMap.locator('.home-nearby-map')).toHaveAttribute('data-has-route', 'true');
+  await homeMap.getByRole('button', { name: 'Minimize map' }).click();
+  await page.getByTestId('segment-row').first().getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Show route', exact: true }).click();
+  await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+L.+/);
 });

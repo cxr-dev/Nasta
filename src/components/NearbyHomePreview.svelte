@@ -15,7 +15,7 @@
   import NearbyMap from './NearbyMap.svelte';
   import FullscreenMapSurface from './FullscreenMapSurface.svelte';
   import SurfaceControl from './SurfaceControl.svelte';
-  import { resolveRouteGeometry } from '../services/routeStops';
+  import { resolveDepartureRoute } from '../services/departureRoute';
 
   let {
     active = false,
@@ -53,6 +53,7 @@
   let mapAttempt = $state(0);
   let mapFullscreen = $state(false);
   let routeGeometry = $state<[number, number][]>([]);
+  let resetViewToken = $state(0);
   let mapHeading = $derived(anchorCoord && anchorStop ? `${t.violaAround} ${anchorStop.name}` : t.nearbyTitle);
   let stops = $derived.by(() => {
     const available = (nearby?.nearbyStops ?? []).filter((stop) => stop.coord);
@@ -89,6 +90,9 @@
     })) : [];
   });
   let firstDeparture = $derived(departureOptions.find((departure) => departure.id === selectedDepartureId) ?? departureOptions[0] ?? null);
+  const routeRequestKey = $derived(selectedStop && firstDeparture ? JSON.stringify([
+    selectedStop.id, selectedStop.name, selectedStop.coord, firstDeparture.line, firstDeparture.destination, firstDeparture.directionCode,
+  ]) : '');
   let followingDepartures = $derived(departureOptions.filter((departure) => departure.id !== firstDeparture?.id));
 
   function markerDetail(stop: TransitStopSearchResult): string {
@@ -166,18 +170,22 @@
   });
 
   $effect(() => {
-    const stop = selectedStop;
-    const departure = firstDeparture;
-    if (!active || !stop || !departure) {
-      routeGeometry = [];
-      return;
-    }
-    const controller = new AbortController();
+    const key = routeRequestKey;
     routeGeometry = [];
-    void resolveRouteGeometry(stop.name, departure.destination, departure.line, controller.signal).then((geometry) => {
-      if (!controller.signal.aborted) routeGeometry = geometry ?? [];
-    });
-    return () => controller.abort();
+    if (!active || !key) return;
+    const stop = untrack(() => selectedStop);
+    const departure = untrack(() => firstDeparture);
+    if (!stop || !departure) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 9000);
+    void resolveDepartureRoute({ id: stop.id, name: stop.name, coord: stop.coord ?? null },
+      departure.destination, departure.line, departure.directionCode, controller.signal).then(result => {
+      if (!controller.signal.aborted) {
+        routeGeometry = result.geometry;
+        if (result.geometry.length > 1) resetViewToken += 1;
+      }
+    }).finally(() => window.clearTimeout(timeout));
+    return () => { window.clearTimeout(timeout); controller.abort(); };
   });
 
   onDestroy(() => {
@@ -202,7 +210,7 @@
   {#if mapCenter}
     <FullscreenMapSurface id="home-stop-map" label={mapHeading} bind:active={mapFullscreen}>
     {#snippet content(state)}
-    <div class="home-nearby-map" class:home-nearby-map-fullscreen={state.fullscreen}>
+    <div class="home-nearby-map" class:home-nearby-map-fullscreen={state.fullscreen} data-has-route={routeGeometry.length >= 2}>
       {#key mapAttempt}
         {#if !mapError}
           <NearbyMap
@@ -213,8 +221,9 @@
             {stops}
             selectedId={selectedStop?.id ?? null}
             center={selectedStop?.coord ?? mapCenter}
-            fitStops
+            fitStops={routeGeometry.length < 2}
             {routeGeometry}
+            {resetViewToken}
             label={t.nearbyMap ?? 'Map of real nearby stops'}
             locationLabel={t.youAreHere ?? 'You are here'}
             markerStyle="label"
