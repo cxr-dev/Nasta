@@ -58,6 +58,8 @@ export default defineConfig(({ mode }) => {
             "**/assets/maplibre-gl-*.js",
             "**/assets/maplibre-gl-*.css",
             "**/assets/DepartureDetail-*.*",
+            "**/assets/DiscoverPage-*.*",
+            "**/assets/FeatureDiscoverySheet-*.*",
           ],
           maximumFileSizeToCacheInBytes: 3000000,
           skipWaiting: false,
@@ -117,7 +119,7 @@ export default defineConfig(({ mode }) => {
             // Optional detailed route, map and venue-hours modules should not delay PWA installation.
             // They are cached after the user first opens the feature.
             {
-              urlPattern: /\/assets\/(?:opening_hours\.esm|maplibre-gl|DepartureDetail)-.*\.(?:js|css)$/i,
+              urlPattern: /\/assets\/(?:opening_hours\.esm|maplibre-gl|DepartureDetail|DiscoverPage|FeatureDiscoverySheet)-.*\.(?:js|css)$/i,
               handler: "CacheFirst",
               options: {
                 cacheName: "optional-feature-assets",
