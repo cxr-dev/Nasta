@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DepartureDetail } from '../types/departureDetail';
+  import type { DepartureDetail, DepartureTrigger } from '../types/departureDetail';
   import type { Page, Segment } from "../types/page";
   import type { SegmentHealth } from "../types/deviation";
   import { departureStore, makeDepartureStatusKey, type Departure, type DepartureStatus } from "../stores/departureStore.svelte";
@@ -78,7 +78,7 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
     nearbyPreviewActive?: boolean;
     onOpenNearby?: () => void;
     onSelectNearbyStation?: (stop: TransitStopSearchResult) => void;
-    onOpenDeparture?: (detail: DepartureDetail) => void;
+    onOpenDeparture?: (detail: DepartureDetail, trigger: DepartureTrigger) => void;
   } = $props();
 
 const sectionId = $props.id();
@@ -740,7 +740,7 @@ let pages = $derived(getPages());
               weatherSymbol={segmentWeather.get(item.segment.id) ?? null}
               ontoggle={() => toggleExpanded(item.segment.id)}
               onprefetch={() => prefetchForSegment(item.segment)}
-              onShowRoute={departure && onOpenDeparture ? () => onOpenDeparture?.({
+              onShowRoute={departure && onOpenDeparture ? (trigger) => onOpenDeparture?.({
                 origin: { id: item.segment.fromStop.siteId || item.segment.fromStop.id, name: item.segment.fromStop.name, coord: item.segment.fromStop.coord ?? null },
                 line: departure.line,
                 destination: departure.destination,
@@ -748,7 +748,7 @@ let pages = $derived(getPages());
                 transportType: departure.transportType,
                 clock: departure.time,
                 countdown: /^\d+\s+min$/.test(primaryDepartureText) || primaryDepartureText === t.departureNow ? primaryDepartureText : undefined,
-              }) : undefined}
+              }, trigger) : undefined}
               groupingMode={settings.groupingMode}
               showAllStops={expandedStopLists.has(item.segment.id)}
               onShowAllStopsChange={(showAll) => setStopsExpanded(item.segment.id, showAll)}

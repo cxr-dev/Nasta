@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { departureTrigger, type DepartureTrigger } from "../types/departureDetail";
   import type { Segment } from "../types/page";
   import type { Departure, DepartureStatus } from "../stores/departureStore.svelte";
   import { alertTriangle, handStop, tool, cloudRain, cloudSnow, cloudLightning, windIcon, snowflake, infoCircle, moonIcon, shareGlyph } from "../icons/departureIcons";
@@ -78,7 +79,7 @@
     weatherSymbol?: string | null;
     ontoggle?: () => void;
     onprefetch?: () => void;
-    onShowRoute?: () => void;
+    onShowRoute?: (trigger: DepartureTrigger) => void;
     groupingMode?: string;
     showAllStops?: boolean;
     onShowAllStopsChange?: (showAll: boolean) => void;
@@ -410,7 +411,7 @@
     <div bind:this={panelEl} class="expanded-panel" id={segment.id}>
         <div class="expanded-actions">
           {#if onShowRoute}
-            <button type="button" class="trip-route-cta" onclick={(event) => { event.stopPropagation(); onShowRoute?.(); }}>
+            <button type="button" class="trip-route-cta" onclick={(event) => { event.stopPropagation(); onShowRoute?.(departureTrigger(event)); }}>
               <span>{t.tripShowRoute}</span><span aria-hidden="true">→</span>
             </button>
           {/if}

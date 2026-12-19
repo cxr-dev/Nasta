@@ -99,7 +99,8 @@ test('from the map drawer: open same ticket with approximate route and retain se
   await drawer.getByRole('searchbox').fill('Gärdet');
   await drawer.getByRole('button', { name: /Gärdet/ }).first().click();
   const departure = drawer.getByRole('button', { name: /Show route: 13 Ropsten/ }).first();
-  await departure.click();
+  await departure.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
   await expect(dialog.getByTestId('trip-ticket')).toContainText('Gärdet');
   await expect(dialog.getByText('Approximate route')).toBeVisible();
@@ -110,4 +111,88 @@ test('from the map drawer: open same ticket with approximate route and retain se
   await expect(dialog).toHaveCount(0);
   await expect(drawer.getByRole('heading', { name: 'Gärdet' })).toBeVisible();
   await expect(departure).toBeFocused();
+});
+
+test('saved bus 2 shows the route toward Sofia with Barnängen as terminal', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  const from = [59.32994, 18.073259];
+  const via = [59.31691, 18.07139];
+  const terminal = [59.309777, 18.096741];
+  const platform = (name: string, coord: number[], stopId?: string) => ({
+    type: 'platform', name: name + ', Stockholm', coord,
+    parent: { type: 'stop', name: name + ', Stockholm', disassembledName: name, properties: { stopId } },
+  });
+  const first = platform('Karl XII:s torg', from);
+  const last = platform('Barnängen', terminal, '18010881');
+  await page.route('**/v2/stop-finder?**', route => route.fulfill({ json: { locations: [
+    { type: 'stop', id: '9091001000001299', name: 'Stockholm, Sofia', disassembledName: 'Sofia', coord: [59.309951, 18.096229] },
+  ] } }));
+  await page.route('**/v2/trips?**', route => route.fulfill({ json: { journeys: [{ legs: [{
+    transportation: { disassembledName: '2', destination: { id: '18010881', name: 'Sofia' } },
+    origin: first, destination: last, coords: [from, via, terminal],
+    stopSequence: [first, platform('Slussen', via), last],
+  }] }] } }));
+  await page.route('**/sites/1023/departures?**', route => route.fulfill({ json: { departures: [{
+    line: { designation: '2', name: '2', transport_mode: 'BUS' },
+    direction_code: 1, destination: 'Sofia', display: '7 min',
+    scheduled: new Date(Date.now() + 420000).toISOString(),
+    expected: new Date(Date.now() + 420000).toISOString(),
+  }] } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('nasta_routes', JSON.stringify([{ id: 'detail-page', name: 'Home', segments: [{
+      id: 'bus-two', line: '2', lineName: '2', transportType: 'bus',
+      direction: { code: 1, destination: 'Sofia', stopPointId: '' },
+      fromStop: { id: 'sl:1023', siteId: '1023', name: 'Karl XII:s torg', coord: [59.32994, 18.073259] },
+      toStop: { id: 'sl:1299', siteId: '1299', name: 'Sofia', coord: [59.309951, 18.096229] },
+    }] }]));
+  });
+  await page.reload();
+  await page.getByTestId('segment-row').first().getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Show route', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '2 towards Sofia' });
+  await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+/);
+  await dialog.getByRole('button', { name: 'Show stops', exact: true }).last().click();
+  await expect(dialog.getByTestId('trip-stop-list').locator('li').last()).toContainText('Barnängen');
+});
+
+test('returning from a touch-opened trip does not outline the entire departure list', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page, isMobile }) => {
+  await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Map', exact: true }).click();
+  const drawer = page.getByRole('region', { name: 'Departure panel' });
+  await drawer.getByRole('searchbox').fill('Gärdet');
+  await drawer.getByRole('button', { name: /Gärdet/ }).first().click();
+  const departure = drawer.getByRole('button', { name: /Show route: 13 Ropsten/ }).first();
+  const scroll = drawer.locator('.drawer-scroll');
+  await expect(departure).toBeVisible();
+  await scroll.focus();
+  if (isMobile) await departure.tap(); else await departure.click();
+  const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
+  await expect(dialog.getByTestId('trip-ticket')).toBeVisible();
+  await expect(dialog.locator('.trip-drawer')).toBeFocused();
+  if (isMobile) await dialog.getByRole('button', { name: 'Back', exact: true }).tap();
+  else await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(scroll).not.toBeFocused();
+  await expect(departure).toBeFocused();
+  await expect(departure).toHaveCSS('outline-style', 'none');
+});
+
+test('the map explains an unavailable route and can retry without closing the ticket', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  let available = false;
+  await page.route('**/v2/trips?**', route => route.fulfill({ json: { journeys: available ? [{ legs: [{
+    transportation: { disassembledName: '13' },
+    coords: [origin, intermediate, end],
+    stopSequence: [
+      { name: 'Gärdet', coord: origin },
+      { name: 'Between', coord: intermediate },
+      { name: 'Ropsten', coord: end },
+    ],
+  }] }] : [] } }));
+  await page.getByTestId('segment-row').first().getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Show route', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
+  await expect(dialog.getByText('The route could not be displayed right now.')).toBeVisible();
+  await expect(dialog.getByTestId('trip-ticket')).toBeVisible();
+  available = true;
+  await dialog.getByTestId('trip-route-map').getByRole('button', { name: 'Retry' }).click();
+  await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+/);
+  await expect(dialog.getByText('The route could not be displayed right now.')).toBeHidden();
 });

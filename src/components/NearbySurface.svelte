@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
-  import type { DepartureDetail } from '../types/departureDetail';
+  import { departureTrigger, type DepartureDetail, type DepartureTrigger } from '../types/departureDetail';
   import type { DepartureFetchDiagnostics, TransitDeparture, TransitStopSearchResult } from '../providers/types';
   import { transitService } from '../providers/init';
   import {
@@ -53,7 +53,7 @@
     onBack: () => void;
     onBoardBack?: () => void;
     onSelectStation?: (stop: TransitStopSearchResult) => void;
-    onOpenDeparture?: (detail: DepartureDetail) => void;
+    onOpenDeparture?: (detail: DepartureDetail, trigger: DepartureTrigger) => void;
     onEditToggle?: () => void;
     onOpenSettings?: () => void;
     boardStop?: TransitStopSearchResult | null;
@@ -239,7 +239,7 @@
     return `${dayLabel} ${time}`;
   }
 
-  function openBoardDeparture(stop: TransitStopSearchResult, departure: TransitDeparture, extended = false) {
+  function openBoardDeparture(stop: TransitStopSearchResult, departure: TransitDeparture, trigger: DepartureTrigger, extended = false) {
     const label = departureLabel(departure);
     onOpenDeparture?.({
       origin: { id: stop.id, name: stop.name, coord: stop.coord ?? null },
@@ -247,7 +247,7 @@
       transportType: getTransportType(departure.transportMode),
       clock: extended ? extendedDepartureLabel(departure) : departure.scheduledTime,
       countdown: /^\d+\s+min$/.test(label) || label === t.departureNow ? label : undefined,
-    });
+    }, trigger);
   }
 
   function deviationMessage(deviation: unknown): string {
@@ -483,7 +483,7 @@
                   isSleeping={false}
                   nextDepartureTime={null}
                   interactive={Boolean(onOpenDeparture)}
-                  onactivate={() => { if (boardStop) openBoardDeparture(boardStop, departure, boardExtendedForecast); }}
+                  onactivate={(event) => { if (boardStop) openBoardDeparture(boardStop, departure, departureTrigger(event), boardExtendedForecast); }}
                 />
               </div>
             </div>
@@ -562,7 +562,7 @@
           {searchError}
           onQuery={(value) => { query = value; handleSearchInput(); }}
           onPick={(stop) => selectStopFromMap(stop, false)}
-          onOpenDeparture={onOpenDeparture ? (stop, departure) => openBoardDeparture(stop, departure) : undefined}
+          onOpenDeparture={onOpenDeparture ? (stop, departure, trigger) => openBoardDeparture(stop, departure, trigger) : undefined}
           onClear={() => { mapStop = null; mapFocus = null; }}
           formatDistance={stopDistance}
         />

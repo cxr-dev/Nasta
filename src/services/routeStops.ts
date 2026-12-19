@@ -32,6 +32,7 @@ export interface TripStop {
   type?: string;
   coord?: [number, number];
   parent?: TripStop;
+  properties?: { stopId?: string };
 }
 
 export interface TripLeg {
