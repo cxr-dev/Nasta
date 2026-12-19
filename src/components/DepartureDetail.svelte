@@ -35,7 +35,7 @@
     ...stop, coord: stop.coord ?? undefined, id: String(index), modes: [detail.transportType], relevance: 1, locationType: 'stop',
   })));
   const center = $derived(detail.origin.coord ?? points[0]?.coord ?? ([59.33, 18.06] as [number, number]));
-  const hasLine = $derived((result?.geometry.length ?? 0) >= 2 || points.filter(point => point.coord).length >= 2);
+  const hasMapOverview = $derived((result?.geometry.length ?? 0) >= 2 || points.filter(point => point.coord).length >= 2);
   const title = $derived(`${detail.line} ${t.violaTowards.toLocaleLowerCase()} ${detail.destination}`);
 
   onMount(() => {
@@ -87,7 +87,7 @@
   });
 
   $effect(() => {
-    if (mapReady && hasLine && !initialFit) {
+    if (mapReady && hasMapOverview && !initialFit) {
       initialFit = true;
       resetViewToken += 1;
     }
@@ -124,7 +124,7 @@
       {#key mapAttempt}
         <NearbyMap active center={center} location={noLocation} showLocationMarker={false} stops={mapStops}
           route={points} routeGeometry={result?.geometry ?? []} routeDetail
-          routeApproximate={result?.kind === 'approximate'} routeBottomFraction={.41}
+          routeBottomFraction={.41}
           selectedId={String(selected)} interactionMode="fullscreen" {resetViewToken} {focusStop}
           label={t.tripRouteMap} onSelectStop={(stop) => selectStop(Number(stop.id), false)}
           onReady={() => { mapReady = true; }} onFatalError={() => { mapFailed = true; mapReady = false; }} />
@@ -132,7 +132,7 @@
     {/if}
     <div class="map-toolbar">
       <SurfaceControl kind="back" tone="overlay" label={t.back} onclick={close} />
-      {#if mapReady && hasLine}
+      {#if mapReady && hasMapOverview}
         <button type="button" class="map-button" onclick={showRoute}>{t.tripWholeRoute}</button>
       {/if}
     </div>
@@ -142,10 +142,10 @@
     {#if !mapFailed}
       {#if !result}
         <p class="map-note" role="status">{t.tripLoadingRoute}</p>
-      {:else if !hasLine}
-        <div class="map-state"><span role="status">{t.tripRouteUnavailable}</span><button type="button" onclick={() => loadAttempt += 1}>{t.retry}</button></div>
+      {:else if result.kind === 'geometry'}
+        <p class="map-note">{t.tripPlannedRoute}</p>
       {:else}
-        <p class="map-note">{result.kind === 'approximate' ? t.tripApproximateRoute : t.tripPlannedRoute}</p>
+        <div class="map-state"><span role="status">{result.kind === 'stops-only' ? t.tripStopsOnly : t.tripRouteUnavailable}</span><button type="button" onclick={() => loadAttempt += 1}>{t.retry}</button></div>
       {/if}
     {/if}
   </div>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearRouteStopsCache } from './routeStops';
 import { resolveDepartureRoute } from './departureRoute';
+import { gardetShape, gardetShortcut, gardetStops } from '../../tests/fixtures/gardetRoute';
 
 const gid = (id: number) => '9091001000' + String(id).padStart(6, '0');
 const origin = { id: 'sl:9221', name: 'Gärdet', coord: [59.34808, 18.10228] as [number, number] };
@@ -9,9 +10,9 @@ const ropsten = [59.35741, 18.10237];
 const intermediate = [59.35001, 18.10003];
 const path = [gaerdet, [59.3501, 18.10036], ropsten];
 
-function platform(name: string, coord?: number[]) {
+function platform(name: string, coord?: number[], stopId?: string) {
   return { type: 'platform', name: name + ', Stockholm', disassembledName: '2', coord,
-    parent: { type: 'stop', disassembledName: name, name: name + ', Stockholm' } };
+    parent: { type: 'stop', disassembledName: name, name: name + ', Stockholm', properties: stopId ? { stopId } : undefined } };
 }
 
 const leg = {
@@ -97,6 +98,49 @@ describe('resolveDepartureRoute', () => {
       .toEqual([gid(9811), '9091001001001280']);
   });
 
+  describe('line 1 from Gärdet to Stora Essingen', () => {
+    const destination = { id: '9091001001001280', disassembledName: 'Stora Essingen', type: 'stop', coord: gardetStops.at(-1)!.coord };
+    const sequence = gardetStops.map((stop, i) => platform(stop.name, stop.coord,
+      i === gardetStops.length - 1 ? '18010736' : undefined));
+    const trip = (coords: number[][], stopSequence = sequence) => ({ journeys: [{ legs: [{
+      transportation: { disassembledName: '1', destination: { id: '18010736', name: 'Stora Essingen' } },
+      coords, stopSequence,
+    }] }] });
+    const resolve = () => resolveDepartureRoute(origin, 'Stora Essingen', '1', 1);
+
+    it('replaces a shortcut through central Stockholm with the complete official shape', async () => {
+      const fetch = planner([trip(gardetShortcut), trip(gardetShape)], [destination]);
+      const result = await resolve();
+      expect(result.kind).toBe('geometry');
+      expect(result.geometry).toEqual(gardetShape);
+      expect(result.points).toEqual(gardetStops);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the stop order, never draws the shortcut and does not cache the incomplete route', async () => {
+      planner([trip(gardetShortcut), trip(gardetShortcut), trip(gardetShape)], [destination]);
+      await expect(resolve()).resolves.toEqual({ kind: 'stops-only', points: gardetStops, geometry: [] });
+      await expect(resolve()).resolves.toMatchObject({ kind: 'geometry', geometry: gardetShape });
+    });
+
+    it('does not recover using a different stopping pattern', async () => {
+      const differentPattern = sequence.filter((_, index) => index !== 8);
+      planner([trip(gardetShortcut), trip(gardetShape, differentPattern)], [destination]);
+      await expect(resolve()).resolves.toEqual({ kind: 'stops-only', points: gardetStops, geometry: [] });
+    });
+  });
+
+  it('checks the order in which the geometry passes stops, not only proximity', async () => {
+    const a = [59.347, 18.103];
+    const b = [59.349, 18.096];
+    const coords = [gaerdet, b, a, ropsten];
+    const data = { journeys: [{ legs: [{ ...leg, coords,
+      stopSequence: [platform('Gärdet', gaerdet), platform('A', a), platform('B', b), platform('Ropsten', ropsten)],
+    }] }] };
+    planner([data, data]);
+    await expect(resolveDepartureRoute(origin, 'Ropsten', '13', 1)).resolves.toMatchObject({ kind: 'stops-only', geometry: [] });
+  });
+
   it('does not re-pad a global origin id', async () => {
     const fetch = planner();
     await resolveDepartureRoute({ ...origin, id: gid(9221) }, 'Ropsten', '13', 1);
@@ -122,18 +166,18 @@ describe('resolveDepartureRoute', () => {
   it('keeps only verified stop order without guessing a polyline when geometry is invalid', async () => {
     const fetch = planner([{ journeys: [{ legs: [{ ...leg, coords: [[0, 0], [1, 1]] }] }] }]);
     await expect(resolveDepartureRoute(origin, 'Ropsten', '13', 1)).resolves.toEqual({
-      kind: 'approximate',
+      kind: 'stops-only',
       points: [{ name: 'Gärdet', coord: gaerdet }, { name: 'Mellan', coord: intermediate }, { name: 'Ropsten', coord: ropsten }],
       geometry: [],
     });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('uses a same-leg fallback after an unrelated direct plan and never draws reversed geometry', async () => {
     const unrelated = { ...leg, stopSequence: [platform('Gärdet', gaerdet), platform('Karlaplan', ropsten)] };
     const reversed = { ...leg, coords: [...path].reverse() };
     const fetch = planner([{ journeys: [{ legs: [unrelated] }] }, { journeys: [{ legs: [reversed] }] }]);
-    await expect(resolveDepartureRoute(origin, 'Ropsten', '13', 1)).resolves.toMatchObject({ kind: 'approximate', geometry: [] });
+    await expect(resolveDepartureRoute(origin, 'Ropsten', '13', 1)).resolves.toMatchObject({ kind: 'stops-only', geometry: [] });
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 

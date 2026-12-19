@@ -1,4 +1,5 @@
 import { test, expect } from './support/mobileTest';
+import { gardetShape, gardetShortcut, gardetStops } from '../fixtures/gardetRoute';
 
 const origin = [59.34808, 18.10228];
 const intermediate = [59.351, 18.101];
@@ -10,7 +11,8 @@ const sites = [
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.title.startsWith('line 1 draws')) return;
-  const shape = !testInfo.title.includes('approximate');
+  const shape = !testInfo.title.includes('stops only');
+  const coordinates = shape ? [origin, intermediate, end] : [origin, end];
   await page.route('**/*.integration.sl.se/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/stop-finder')) {
@@ -21,8 +23,8 @@ test.beforeEach(async ({ page }, testInfo) => {
     }
     if (path.endsWith('/trips')) return route.fulfill({ json: { journeys: [{ legs: [{
       transportation: { name: 'Metro 13', disassembledName: '13' },
-      coords: shape ? [origin, intermediate, end] : [],
-      stopSequence: [[ 'Gärdet', origin ], [ 'Between', intermediate ], [ 'Ropsten', end ]].map(([name, coord]) => ({
+      coords: coordinates,
+      stopSequence: [[ 'Gärdet', origin ], [ 'Between', shape ? intermediate : [59.351, 18.096] ], [ 'Ropsten', end ]].map(([name, coord]) => ({
         type: 'platform', name, parent: { type: 'stop', disassembledName: name }, coord,
       })),
     }] }] } });
@@ -56,7 +58,7 @@ test('from saved departure: ticket, ordered stops, press to highlight, back to c
   const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
   await expect(dialog.getByTestId('trip-ticket')).toContainText('Gärdet');
   await expect(dialog.getByRole('button', { name: 'Entire route' })).toBeVisible();
-  await expect(dialog.getByText('Approximate route')).toHaveCount(0);
+  await expect(dialog.getByText('Planned route', { exact: true })).toBeVisible();
   await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+/);
   await expect(dialog.getByRole('button', { name: 'Between', exact: true })).toHaveCount(1);
   await expect.poll(async () => {
@@ -94,7 +96,7 @@ test('from saved departure: ticket, ordered stops, press to highlight, back to c
   await expect(action).toBeFocused();
 });
 
-test('from the map drawer: open same ticket with approximate route and retain selected station on Back', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+test('from the map drawer: open same ticket with stops only and retain selected station on Back', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
   await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Map', exact: true }).click();
   const drawer = page.getByRole('region', { name: 'Departure panel' });
   await drawer.getByRole('searchbox').fill('Gärdet');
@@ -104,8 +106,9 @@ test('from the map drawer: open same ticket with approximate route and retain se
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
   await expect(dialog.getByTestId('trip-ticket')).toContainText('Gärdet');
-  await expect(dialog.getByText('Approximate route')).toBeVisible();
-  await expect(dialog.locator('.trip-route-path.approximate')).toHaveAttribute('d', /^M.+L.+/);
+  await expect(dialog.getByText('Showing stops only. Route line unavailable.')).toBeVisible();
+  await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', '');
+  await expect(dialog.getByRole('button', { name: 'Between', exact: true })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Show stops', exact: true }).last().click();
   await expect(dialog.getByTestId('trip-stop-list').locator('li')).toHaveCount(3);
   await page.evaluate(() => history.back());
@@ -270,4 +273,66 @@ test('line 1 draws to Essingetorget from Karta and saved departures, not just to
   await page.getByTestId('segment-row').first().getByRole('button').first().click();
   await page.getByRole('button', { name: 'Show route', exact: true }).click();
   await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+L.+/);
+});
+
+test('line 1 draws the official Gärdet route over central stops rather than a shortcut', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  const localStop = { id: 9221, name: 'Gärdet', lat: origin[0], lon: origin[1], transport_modes: ['BUS', 'METRO'] };
+  const last = gardetStops.at(-1)!;
+  const sequence = gardetStops.map(stop => ({
+    ...stop, type: 'platform', parent: { type: 'stop', disassembledName: stop.name,
+      properties: stop.name === last.name ? { stopId: '18010736' } : undefined },
+  }));
+  function busLeg(coords: number[][]) {
+    return { transportation: { disassembledName: '1', destination: { id: '18010736', name: 'Stora Essingen' } },
+      origin: sequence[0], destination: sequence.at(-1), coords, stopSequence: sequence };
+  }
+  await page.route('**/*.integration.sl.se/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/sites')) return route.fulfill({ json: [localStop] });
+    if (url.pathname.includes('/departures')) return route.fulfill({ json: { departures: [{
+      line: { designation: '1', name: '1', transport_mode: 'BUS' }, direction_code: 1, destination: 'Stora Essingen',
+      display: '7 min', scheduled: new Date(Date.now() + 420000).toISOString(),
+      expected: new Date(Date.now() + 420000).toISOString(),
+    }] } });
+    if (url.pathname.endsWith('/stop-finder')) {
+      const term = url.searchParams.get('name_sf');
+      return route.fulfill({ json: { locations: term === 'Gärdet' ? [{
+        type: 'stop', id: '9091001000009221', name: term, disassembledName: term, coord: origin, productClasses: [5, 2],
+      }] : term === 'Stora Essingen' ? [{
+        type: 'stop', id: '9091001001001280', name: term, disassembledName: term, coord: last.coord,
+      }] : [] } });
+    }
+    if (url.pathname.endsWith('/trips')) return route.fulfill({ json: { journeys: [
+      { legs: [busLeg(gardetShortcut)] },
+      ...(url.searchParams.has('max_changes') ? [] : [{ legs: [busLeg(gardetShape)] }]),
+    ] } });
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/basemaps.cartocdn.com/**', route => route.fulfill({ json: {
+    version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f5e9d8' } }],
+  } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', theme: 'dark', language: 'en', locationServicesEnabled: false }));
+    localStorage.setItem('nasta_routes', JSON.stringify([{ id: 'g-route', name: 'Home', segments: [{
+      id: 'line-one', line: '1', lineName: '1', transportType: 'bus',
+      direction: { code: 1, destination: 'Stora Essingen', stopPointId: '' },
+      fromStop: { id: 'sl:9221', siteId: '9221', name: 'Gärdet', coord: [59.34808, 18.10228] },
+      toStop: { id: 'sl:9811', siteId: '9811', name: 'Stora Essingen', coord: [59.324107, 17.993767] },
+    }] }]));
+  });
+  await page.goto('/Nasta/');
+  await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Map', exact: true }).click();
+  const drawer = page.getByRole('region', { name: 'Departure panel' });
+  await drawer.getByRole('searchbox').fill('Gärdet');
+  await drawer.getByRole('button', { name: /Gärdet/ }).first().click();
+  await drawer.getByRole('button', { name: /Show route: 1 Stora Essingen/ }).first().click();
+  const dialog = page.getByRole('dialog', { name: '1 towards Stora Essingen' });
+  await expect(dialog.getByText('Planned route', { exact: true })).toBeVisible();
+  await expect.poll(async () => ((await dialog.locator('.trip-route-path').getAttribute('d'))?.match(/[ML]/g) ?? []).length)
+    .toBe(gardetShape.length);
+  await dialog.getByRole('button', { name: 'Show stops', exact: true }).last().click();
+  const list = dialog.getByTestId('trip-stop-list');
+  await expect(list.locator('li')).toHaveCount(gardetStops.length);
+  await expect(list.locator('li').nth(8)).toContainText('Regeringsgatan');
+  await expect(list.locator('li').last()).toContainText('Essingetorget');
 });
