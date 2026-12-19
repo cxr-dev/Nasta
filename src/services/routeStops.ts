@@ -1,7 +1,8 @@
+import type { DepartureRoute } from "./departureRoute";
 import { persistentCache } from "./persistentCache";
 import { searchSites } from "./slApi";
 
-const STOP_FINDER_URL = "https://journeyplanner.integration.sl.se/v2/stop-finder";
+export const STOP_FINDER_URL = "https://journeyplanner.integration.sl.se/v2/stop-finder";
 const TRIP_URL = "https://journeyplanner.integration.sl.se/v2/trips";
 
 const CACHE_PREFIX = "route-stops:v3";
@@ -15,30 +16,42 @@ interface CachedStops {
 const memoryCache = new Map<string, CachedStops>();
 const inFlight = new Map<string, Promise<string[] | null>>();
 
-interface StopFinderLocation {
+export interface StopFinderLocation {
   id: string;
   name: string;
   disassembledName: string;
   type: string;
+  coord?: [number, number];
+  isBest?: boolean;
+}
+
+export interface TripStop {
+  id?: string;
+  name?: string;
+  disassembledName?: string;
+  type?: string;
+  coord?: [number, number];
+  parent?: TripStop;
+}
+
+export interface TripLeg {
+  coords?: Array<[number, number]>;
+  stopSequence?: TripStop[];
+  origin?: TripStop;
+  destination?: TripStop;
+  directionCode?: number | string;
+  direction_code?: number | string;
+  transportation?: {
+    disassembledName?: string;
+    name?: string;
+    directionCode?: number | string;
+    direction_code?: number | string;
+    destination?: TripStop;
+  };
 }
 
 interface TripJourney {
-  legs?: Array<{
-    coords?: Array<[number, number]>;
-    stopSequence?: Array<{
-      id: string;
-      name: string;
-      disassembledName: string;
-      type: string;
-      parent?: {
-        id: string;
-        name: string;
-        disassembledName: string;
-        type: string;
-      };
-    }>;
-    transportation?: { disassembledName?: string; name?: string };
-  }>;
+  legs?: TripLeg[];
 }
 
 interface TripData {
@@ -74,7 +87,7 @@ async function resolveStopGlobalId(
  * Fetch stop sequence from Trip API for a given origin → destination pair.
  * Returns intermediate stop names (excluding origin and destination).
  */
-function legMatchesLine(
+export function legMatchesLine(
   leg: NonNullable<TripJourney["legs"]>[number],
   line: string,
 ): boolean {
@@ -110,14 +123,14 @@ function intermediateStopNames(
     .filter(Boolean);
 }
 
-async function fetchTripJourneys(
+export async function fetchTripJourneys(
   originGlobalId: string,
   destGlobalId: string,
   extraQuery: string,
   signal?: AbortSignal,
   includeGeometry = false,
 ): Promise<TripJourney[]> {
-  const url = `${TRIP_URL}?type_origin=any&type_destination=any&name_origin=${originGlobalId}&name_destination=${destGlobalId}&calc_number_of_trips=3${extraQuery}${includeGeometry ? "&gen_c=true" : ""}`;
+  const url = `${TRIP_URL}?type_origin=any&type_destination=any&name_origin=${encodeURIComponent(originGlobalId)}&name_destination=${encodeURIComponent(destGlobalId)}&calc_number_of_trips=3${extraQuery}${includeGeometry ? "&gen_c=true" : ""}`;
   const response = await fetch(url, { signal });
   if (!response.ok) return [];
   const data: TripData = await response.json();
@@ -235,6 +248,7 @@ export function clearRouteStopsCache(): void {
   coordCache.clear();
   coordInFlight.clear();
   routeGeometryCache.clear();
+  departureRouteCache.clear();
 }
 
 // ─── Stop coordinates (for the route preview map) ────────────────
@@ -306,7 +320,8 @@ export async function resolveRoutePoints(
   return names.map((name, i) => ({ name, coord: coords[i] }));
 }
 
-const ROUTE_GEOMETRY_TTL_MS = 60 * 60 * 1000;
+export const ROUTE_GEOMETRY_TTL_MS = 60 * 60 * 1000;
+export const departureRouteCache = new Map<string, { route: DepartureRoute; ts: number }>();
 const routeGeometryCache = new Map<string, { coords: [number, number][] | null; ts: number }>();
 
 /** Resolve the selected line's real SL trip geometry, if the journey planner provides it. */

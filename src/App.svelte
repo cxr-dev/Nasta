@@ -17,6 +17,7 @@
   let locale = $derived(getLocale());
   import { transitService } from './providers/init';
   import type { Page, Segment, Stop, TransportType, SegmentDirection } from './types/page';
+  import type { DepartureDetail as DepartureDetailModel } from './types/departureDetail';
   import type { TransitStopSearchResult } from './providers/types';
   import { DEFAULT_JOURNEY_ROUTE_TYPE } from './services/journeyService';
   
@@ -65,6 +66,9 @@
   let editorRequested = $state(false);
   let editorMapOpen = $state(false);
   let settingsRequested = $state(false);
+  let tripDetail = $state<DepartureDetailModel | null>(null);
+  const openTripDetail = (detail: DepartureDetailModel) => { tripDetail = detail; };
+  const closeTripDetail = () => { tripDetail = null; };
   let showSettings = $state(false);
   let showQuickAdd = $state(false);
   let quickAddPresenting = $state(false);
@@ -822,7 +826,7 @@
 
   function pageSwipeIsExcludedTarget(target: EventTarget | null): boolean {
     return target instanceof Element && Boolean(target.closest(
-      'a, input, textarea, select, [contenteditable="true"], [data-no-page-swipe], .map-viewer, .map-preview, .map-page .nearby-map, .map-page .map-drawer, .segment-swipe-container, .drag-handle, .directions-action, .header-actions, .icon-button, button:not(.card-main):not(.station-card), [role="button"]:not(.card-main):not(.station-card)',
+      'a, input, textarea, select, .trip-detail, [contenteditable="true"], [data-no-page-swipe], .map-viewer, .map-preview, .map-page .nearby-map, .map-page .map-drawer, .segment-swipe-container, .drag-handle, .directions-action, .header-actions, .icon-button, button:not(.card-main):not(.station-card), [role="button"]:not(.card-main):not(.station-card)',
     ));
   }
 
@@ -1244,7 +1248,7 @@ function closeSettingsPanel() {
   });
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (editing || editorMapOpen || showSettings || showQuickAdd || activeFeatureContext) return;
+    if (tripDetail || editing || editorMapOpen || showSettings || showQuickAdd || activeFeatureContext) return;
 
     // Ignore if typing in an input, textarea, or contenteditable
     const activeEl = document.activeElement;
@@ -1413,6 +1417,7 @@ function closeSettingsPanel() {
               nearbyPreviewActive={slot.active}
               onOpenNearby={() => navigateDeckTo(deckDestinationIndex(deckDestinations, { kind: 'nearby' }))}
               onSelectNearbyStation={handleStationSelection}
+              onOpenDeparture={openTripDetail}
             />
             </div>
           {/each}
@@ -1444,6 +1449,7 @@ function closeSettingsPanel() {
                 onBack={() => closeNearby()}
                 onBoardBack={() => closeBoard()}
                 onSelectStation={handleStationSelection}
+                onOpenDeparture={openTripDetail}
                 onEditToggle={settings.design === 'viola' ? undefined : toggleEdit}
                 onOpenSettings={openSettingsPanel}
                 boardStop={retainedBoardStop}
@@ -1585,6 +1591,15 @@ function closeSettingsPanel() {
         closeLabel={t.dismissHint}
         closing={snackbarClosing}
       />
+    {/if}
+
+    {#if tripDetail}
+      {@const detail = tripDetail}
+      <DeferredSurface contained load={() => import('./components/DepartureDetail.svelte')} onClose={closeTripDetail}>
+        {#snippet children(DepartureDetail)}
+          <DepartureDetail {detail} onClose={closeTripDetail} />
+        {/snippet}
+      </DeferredSurface>
     {/if}
 
     {#if activeFeatureContext}

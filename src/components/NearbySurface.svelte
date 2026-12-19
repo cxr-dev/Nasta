@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
+  import type { DepartureDetail } from '../types/departureDetail';
   import type { DepartureFetchDiagnostics, TransitDeparture, TransitStopSearchResult } from '../providers/types';
   import { transitService } from '../providers/init';
   import {
@@ -39,6 +40,7 @@
     onBack,
     onBoardBack,
     onSelectStation,
+    onOpenDeparture,
     onEditToggle,
     onOpenSettings,
     boardStop = null,
@@ -51,6 +53,7 @@
     onBack: () => void;
     onBoardBack?: () => void;
     onSelectStation?: (stop: TransitStopSearchResult) => void;
+    onOpenDeparture?: (detail: DepartureDetail) => void;
     onEditToggle?: () => void;
     onOpenSettings?: () => void;
     boardStop?: TransitStopSearchResult | null;
@@ -104,8 +107,6 @@
   let boardDiagnostics = $state<DepartureFetchDiagnostics | undefined>(undefined);
   let boardStopDeviations = $state<any[]>([]);
   let boardExtendedForecast = $state(false);
-  let boardSelectedDepartureId = $state<string | null>(null);
-  let boardDepartureStops = $state<Map<string, { names: string[]; loading: boolean }>>(new Map());
   let boardCopyConfirmation = $state(false);
   let previews = $state<Map<string, PreviewState>>(new Map());
   let locationAnnouncement = $state('');
@@ -238,43 +239,15 @@
     return `${dayLabel} ${time}`;
   }
 
-  function resetBoardDepartureSelection() {
-    boardSelectedDepartureId = null;
-    boardDepartureStops = new Map();
-  }
-
-  async function toggleBoardDeparture(departure: TransitDeparture) {
-    if (!boardStop) return;
-    const opening = boardSelectedDepartureId !== departure.id;
-    boardSelectedDepartureId = opening ? departure.id : null;
-    if (!opening) return;
-    const key = `${departure.line}|${departure.directionCode}|${departure.destination}`;
-    const existing = boardDepartureStops.get(key);
-    if (existing) return;
-    boardDepartureStops = new Map(boardDepartureStops).set(key, { names: [], loading: true });
-    try {
-      const sequence = await transitService.getStopSequence(
-        boardStop.id,
-        departure.destination,
-        departure.line,
-        departure.directionCode,
-      );
-      if (boardSelectedDepartureId !== departure.id) return;
-      const names = [
-        boardStop.name,
-        ...(sequence?.stops ?? []).map((stop) => stop.stopName),
-        departure.destination,
-      ].filter(Boolean).filter((name, index, arr) => index === 0 || name !== arr[index - 1]);
-      const next = new Map(boardDepartureStops);
-      next.set(key, { names, loading: false });
-      boardDepartureStops = next;
-    } catch {
-      if (boardSelectedDepartureId === departure.id) {
-        const next = new Map(boardDepartureStops);
-        next.set(key, { names: [], loading: false });
-        boardDepartureStops = next;
-      }
-    }
+  function openBoardDeparture(stop: TransitStopSearchResult, departure: TransitDeparture, extended = false) {
+    const label = departureLabel(departure);
+    onOpenDeparture?.({
+      origin: { id: stop.id, name: stop.name, coord: stop.coord ?? null },
+      line: departure.line, destination: departure.destination, directionCode: departure.directionCode,
+      transportType: getTransportType(departure.transportMode),
+      clock: extended ? extendedDepartureLabel(departure) : departure.scheduledTime,
+      countdown: /^\d+\s+min$/.test(label) || label === t.departureNow ? label : undefined,
+    });
   }
 
   function deviationMessage(deviation: unknown): string {
@@ -391,12 +364,6 @@
   }
 
   $effect(() => {
-    // Reset departure stop expansions whenever the selected board stop changes.
-    boardStop;
-    resetBoardDepartureSelection();
-  });
-
-  $effect(() => {
     if (!utilityActive || preview) return;
     getNearbySession().activate(view, boardStop);
   });
@@ -502,10 +469,7 @@
         {/each}
         <div class="departure-list" aria-label={t.departures ?? 'Avgångar'}>
           {#each boardDepartures as departure (departure.id)}
-            {@const key = `${departure.line}|${departure.directionCode}|${departure.destination}`}
-            {@const depStops = boardDepartureStops.get(key)}
-            {@const isOpen = boardSelectedDepartureId === departure.id}
-            <div class="station-board-panel" class:open={isOpen}>
+            <div class="station-board-panel">
               <div class="departure-card station-board-departure">
                 <StationDepartureCard
                   destination={departure.destination}
@@ -518,30 +482,10 @@
                   isArrivingNow={departure.minutes <= 0}
                   isSleeping={false}
                   nextDepartureTime={null}
-                  interactive={true}
-                  isExpanded={isOpen}
-                  controls={isOpen ? 'expand up' : undefined}
-                  onactivate={() => void toggleBoardDeparture(departure)}
+                  interactive={Boolean(onOpenDeparture)}
+                  onactivate={() => { if (boardStop) openBoardDeparture(boardStop, departure, boardExtendedForecast); }}
                 />
               </div>
-              {#if isOpen}
-                <div class="board-departure-stops">
-                  {#if depStops?.loading}
-                    <span class="board-stops-muted">{t.loading ?? 'Laddar'}…</span>
-                  {:else if depStops?.names && depStops.names.length > 0}
-                    <ol class="board-stop-list">
-                      {#each depStops.names as stop, index (stop + index)}
-                        <li class:origin={index === 0} class:destination={index === depStops.names.length - 1}>
-                          <span class="stop-node" aria-hidden="true"></span>
-                          <span>{stop}</span>
-                        </li>
-                      {/each}
-                    </ol>
-                  {:else}
-                    <span class="board-stops-muted">{t.routeStopsUnavailable ?? 'Avgångens hållplatser är inte tillgängliga just nu.'}</span>
-                  {/if}
-                </div>
-              {/if}
             </div>
           {/each}
         </div>
@@ -618,6 +562,7 @@
           {searchError}
           onQuery={(value) => { query = value; handleSearchInput(); }}
           onPick={(stop) => selectStopFromMap(stop, false)}
+          onOpenDeparture={onOpenDeparture ? (stop, departure) => openBoardDeparture(stop, departure) : undefined}
           onClear={() => { mapStop = null; mapFocus = null; }}
           formatDistance={stopDistance}
         />
@@ -758,9 +703,6 @@
   .board-summary { display: flex; align-items: end; gap: 18px; flex: 0 0 auto; padding: 14px 16px 10px; }.board-summary > div { display: grid; gap: 3px; }.summary-label { color: var(--text-secondary); font-size: 12px; }.board-summary strong { font-size: 15px; }.detail-map-shell { position: relative; height: clamp(180px, 24dvh, 240px); min-height: 180px; flex: 0 0 clamp(180px, 24dvh, 240px); margin: 0 16px 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-emphasis); }.map-distance-label { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-secondary); font-size: 12px; }.map-distance-label strong { color: var(--text); font-size: 12px; }
   .station-board-departure { display: block; min-height: 0; padding: 0; overflow: hidden; }.departure-skeleton, .station-skeleton { min-height: 68px; border: 1px solid var(--border); border-radius: 12px; background: linear-gradient(90deg, var(--bg), var(--surface), var(--bg)); animation: nearby-shimmer 1.3s ease-in-out infinite; animation-delay: calc(var(--i) * 80ms); }.departure-skeleton { min-height: 110px; }
   .station-board-panel { margin: 0 16px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }.station-board-panel .departure-card { border: 0; border-radius: 0; }
-  .board-departure-stops { padding: 8px 14px 12px; border-top: 1px solid var(--border); justify-items: start; }.board-stops-muted { display: block; padding: 4px 0; color: var(--text-muted); font-size: 12px; }
-  .board-stop-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }.board-stop-list li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 32px; color: var(--text-secondary); font-size: 13px; line-height: 1.2; }.board-stop-list li.origin, .board-stop-list li.destination { color: var(--text); font-weight: 700; }
-  .board-stop-list .stop-node { justify-self: center; width: 7px; height: 7px; border: 1.5px solid var(--border-strong); border-radius: 50%; background: var(--surface); }.board-stop-list li.origin .stop-node, .board-stop-list li.destination .stop-node { width: 9px; height: 9px; border-color: var(--accent); background: var(--accent); }
   .directions-action { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px 14px; padding: 0 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 700; }.directions-action svg { width: 17px; height: 17px; color: #2563EB; }
   .station-card:active, .nearby-map-expand:active { background: var(--surface-hover); }.station-card:active { transform: scale(.99); }
   @media (hover: hover) and (pointer: fine) { .station-card:hover { background: var(--surface-emphasis); } }

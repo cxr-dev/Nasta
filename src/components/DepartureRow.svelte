@@ -39,6 +39,7 @@
     weatherSymbol = null,
     ontoggle,
     onprefetch,
+    onShowRoute,
     groupingMode,
     showAllStops = false,
     onShowAllStopsChange,
@@ -77,6 +78,7 @@
     weatherSymbol?: string | null;
     ontoggle?: () => void;
     onprefetch?: () => void;
+    onShowRoute?: () => void;
     groupingMode?: string;
     showAllStops?: boolean;
     onShowAllStopsChange?: (showAll: boolean) => void;
@@ -407,6 +409,11 @@
   {#if isExpanded}
     <div bind:this={panelEl} class="expanded-panel" id={segment.id}>
         <div class="expanded-actions">
+          {#if onShowRoute}
+            <button type="button" class="trip-route-cta" onclick={(event) => { event.stopPropagation(); onShowRoute?.(); }}>
+              <span>{t.tripShowRoute}</span><span aria-hidden="true">→</span>
+            </button>
+          {/if}
           <RouteStopsPreview {segment} showAll={showAllStops} onShowAllChange={onShowAllStopsChange} />
           {#await loadMapPreview() then { default: MapPreview }}
             <MapPreview
@@ -424,6 +431,8 @@
 </div>
 
 <style>
+  .trip-route-cta { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; margin-bottom: 8px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: var(--surface-emphasis); cursor: pointer; font-weight: 650; }
+
   .departure-status {
     display: flex;
     align-items: center;

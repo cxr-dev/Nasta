@@ -1,0 +1,108 @@
+import { test, expect } from './support/mobileTest';
+
+const origin = [59.34808, 18.10228];
+const intermediate = [59.351, 18.101];
+const end = [59.35741, 18.10237];
+const sites = [
+  { id: 9221, name: 'Gärdet', lat: origin[0], lon: origin[1], transport_modes: ['METRO'] },
+  { id: 9220, name: 'Ropsten', lat: end[0], lon: end[1], transport_modes: ['METRO'] },
+];
+
+test.beforeEach(async ({ page }, testInfo) => {
+  const shape = !testInfo.title.includes('approximate');
+  await page.route('**/*.integration.sl.se/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/stop-finder')) {
+      const term = new URL(route.request().url()).searchParams.get('name_sf');
+      return route.fulfill({ json: { locations: sites.filter(s => s.name === term).map(s => ({
+        type: 'stop', id: '9091001000' + String(s.id).padStart(6, '0'), name: s.name, disassembledName: s.name, coord: [s.lat, s.lon],
+      })) } });
+    }
+    if (path.endsWith('/trips')) return route.fulfill({ json: { journeys: [{ legs: [{
+      transportation: { name: 'Metro 13', disassembledName: '13' },
+      coords: shape ? [origin, intermediate, end] : [],
+      stopSequence: [[ 'Gärdet', origin ], [ 'Between', intermediate ], [ 'Ropsten', end ]].map(([name, coord]) => ({
+        type: 'platform', name, parent: { type: 'stop', disassembledName: name }, coord,
+      })),
+    }] }] } });
+    if (path.includes('/departures')) return route.fulfill({ json: { departures: [{
+      line: { designation: '13', name: '13', transport_mode: 'METRO' },
+      direction_code: 1, destination: 'Ropsten', display: '7 min',
+      scheduled: new Date(Date.now() + 420000).toISOString(),
+      expected: new Date(Date.now() + 420000).toISOString(),
+    }] } });
+    return route.fulfill({ json: path.endsWith('/sites') ? sites : [] });
+  });
+  await page.route('**/basemaps.cartocdn.com/**', route => route.fulfill({ json: {
+    version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f5e9d8' } }],
+  } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', theme: 'dark', language: 'en', locationServicesEnabled: false }));
+    localStorage.setItem('nasta_routes', JSON.stringify([{ id: 'detail-page', name: 'Home', segments: [{
+      id: 'detail-segment', line: '13', lineName: '13', transportType: 'metro',
+      direction: { code: 1, destination: 'Ropsten', stopPointId: '' },
+      fromStop: { id: 'sl:9221', siteId: '9221', name: 'Gärdet', coord: [59.34808, 18.10228] },
+      toStop: { id: 'sl:9220', siteId: '9220', name: 'Ropsten', coord: [59.35741, 18.10237] },
+    }] }]));
+  });
+  await page.goto('/Nasta/');
+});
+
+test('from saved departure: ticket, ordered stops, press to highlight, back to card', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page, context, browserName, isMobile }, testInfo) => {
+  await page.getByTestId('segment-row').first().getByRole('button').first().click();
+  const action = page.getByRole('button', { name: 'Show route', exact: false }).first();
+  await action.click();
+  const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
+  await expect(dialog.getByTestId('trip-ticket')).toContainText('Gärdet');
+  await expect(dialog.getByRole('button', { name: 'Entire route' })).toBeVisible();
+  await expect(dialog.getByText('Approximate route')).toHaveCount(0);
+  await expect(dialog.locator('.trip-route-path')).toHaveAttribute('d', /^M.+L.+/);
+  await expect(dialog.getByRole('button', { name: 'Between', exact: true })).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('departure-ticket.png') });
+
+  const handle = dialog.locator('.drawer-handle');
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (browserName === 'chromium' && isMobile) {
+    const input = await context.newCDPSession(page);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 4; i++) await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 25 * i }] });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await input.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 90, { steps: 4 });
+    await page.mouse.up();
+  }
+  const stops = dialog.getByTestId('trip-stop-list');
+  await expect(stops).toBeVisible();
+  expect(await stops.locator('li button span').allTextContents()).toEqual(['Gärdet', 'Between', 'Ropsten']);
+  await page.screenshot({ path: testInfo.outputPath('departure-stops.png') });
+  await stops.getByRole('button', { name: /Between/ }).click();
+  await expect(stops).toBeHidden();
+  await expect(dialog.getByRole('button', { name: 'Between', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(action).toBeFocused();
+});
+
+test('from the map drawer: open same ticket with approximate route and retain selected station on Back', { tag: ['@mobile-core', '@mobile-smoke'] }, async ({ page }) => {
+  await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Map', exact: true }).click();
+  const drawer = page.getByRole('region', { name: 'Departure panel' });
+  await drawer.getByRole('searchbox').fill('Gärdet');
+  await drawer.getByRole('button', { name: /Gärdet/ }).first().click();
+  const departure = drawer.getByRole('button', { name: /Show route: 13 Ropsten/ }).first();
+  await departure.click();
+  const dialog = page.getByRole('dialog', { name: '13 towards Ropsten' });
+  await expect(dialog.getByTestId('trip-ticket')).toContainText('Gärdet');
+  await expect(dialog.getByText('Approximate route')).toBeVisible();
+  await expect(dialog.locator('.trip-route-path.approximate')).toHaveAttribute('d', /^M.+L.+/);
+  await dialog.getByRole('button', { name: 'Show stops', exact: true }).last().click();
+  await expect(dialog.getByTestId('trip-stop-list').locator('li')).toHaveCount(3);
+  await page.evaluate(() => history.back());
+  await expect(dialog).toHaveCount(0);
+  await expect(drawer.getByRole('heading', { name: 'Gärdet' })).toBeVisible();
+  await expect(departure).toBeFocused();
+});

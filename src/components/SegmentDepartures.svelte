@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DepartureDetail } from '../types/departureDetail';
   import type { Page, Segment } from "../types/page";
   import type { SegmentHealth } from "../types/deviation";
   import { departureStore, makeDepartureStatusKey, type Departure, type DepartureStatus } from "../stores/departureStore.svelte";
@@ -58,6 +59,7 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
     nearbyPreviewActive = false,
     onOpenNearby,
     onSelectNearbyStation,
+    onOpenDeparture,
   }: {
     page: Page;
     preview?: boolean;
@@ -76,6 +78,7 @@ import { getPages, getActivePageId } from "../stores/pageStore.svelte";
     nearbyPreviewActive?: boolean;
     onOpenNearby?: () => void;
     onSelectNearbyStation?: (stop: TransitStopSearchResult) => void;
+    onOpenDeparture?: (detail: DepartureDetail) => void;
   } = $props();
 
 const sectionId = $props.id();
@@ -737,6 +740,15 @@ let pages = $derived(getPages());
               weatherSymbol={segmentWeather.get(item.segment.id) ?? null}
               ontoggle={() => toggleExpanded(item.segment.id)}
               onprefetch={() => prefetchForSegment(item.segment)}
+              onShowRoute={departure && onOpenDeparture ? () => onOpenDeparture?.({
+                origin: { id: item.segment.fromStop.siteId || item.segment.fromStop.id, name: item.segment.fromStop.name, coord: item.segment.fromStop.coord ?? null },
+                line: departure.line,
+                destination: departure.destination,
+                directionCode: departure.direction_code,
+                transportType: departure.transportType,
+                clock: departure.time,
+                countdown: /^\d+\s+min$/.test(primaryDepartureText) || primaryDepartureText === t.departureNow ? primaryDepartureText : undefined,
+              }) : undefined}
               groupingMode={settings.groupingMode}
               showAllStops={expandedStopLists.has(item.segment.id)}
               onShowAllStopsChange={(showAll) => setStopsExpanded(item.segment.id, showAll)}
