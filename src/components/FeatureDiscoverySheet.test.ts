@@ -11,6 +11,7 @@ vi.mock('../services/featureDiscoverySession', () => ({
   loadFeatureDiscovery: loadMock,
   peekFeatureDiscovery: peekMock,
   prefetchFeatureDiscovery: prefetchMock,
+  FEATURE_DISCOVERY_VENUE_RADIUS: 1200,
 }));
 
 import FeatureDiscoverySheet from './FeatureDiscoverySheet.svelte';

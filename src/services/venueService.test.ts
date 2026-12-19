@@ -166,6 +166,15 @@ describe("venueService", () => {
     expect(venues).toHaveLength(2);
   });
 
+  it("shows nearby verified beer bars when both providers are unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    const fetchNearbyVenues = await loadVenueService();
+    const venues = await fetchNearbyVenues(59.3308, 18.0596, 1200, ["beer"]);
+    expect(venues.map(venue => venue.name)).toContain("Man in the Moon");
+    expect(venues.every(venue => venue._classified === "beer" && venue.distance! <= 1200)).toBe(true);
+    expect(venues.every(venue => venue.source === "stockholm-guide")).toBe(true);
+  });
+
   it("reuses the in-memory cache for repeated calls with the same inputs", async () => {
     const fetchMock = vi.fn(async () => {
       return new Response(

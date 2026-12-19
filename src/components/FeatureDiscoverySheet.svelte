@@ -21,6 +21,7 @@
     loadFeatureDiscovery,
     peekFeatureDiscovery,
     prefetchFeatureDiscovery,
+  FEATURE_DISCOVERY_VENUE_RADIUS,
     type FeatureDiscoveryMode,
   } from '../services/featureDiscoverySession';
   import { initialStockholmDrinkVenues, WINE_COCKTAIL_RADIUS } from '../data/stockholmDrinkVenues';
@@ -133,7 +134,7 @@
     if (state.loading || state.loaded) return;
     const starterItems = mode === 'wineCocktail'
       ? initialStockholmDrinkVenues(lat, lon, WINE_COCKTAIL_RADIUS, ['wine', 'cocktail'])
-      : [];
+      : initialStockholmDrinkVenues(lat, lon, FEATURE_DISCOVERY_VENUE_RADIUS, ['beer']);
     venuesByTab = {
       ...venuesByTab,
       [mode]: { ...state, items: state.items.length ? state.items : starterItems, loading: true, error: undefined },
@@ -485,9 +486,9 @@
         {/each}
       </div>
     {:else if displayItems.length === 0}
-      <div class="empty-card">{activeTab === 'events' ? t.noEventsFound : t.noVenuesFound}</div>
+      <div class="empty-card">{activeTab === 'events' ? t.noEventsFound : embedded && locale === 'sv' ? 'Inga ställen hittades i området.' : t.noVenuesFound}</div>
     {:else}
-      {#if activeTab !== 'events' && (activeVenueFilter === 'wineCocktail' || selectedMode === 'wineCocktail') && displayItems.every(item => (item as Venue).source !== 'overpass')}
+      {#if activeTab !== 'events' && displayItems.every(item => ['stockholm-guide', 'osm-stockholm-index'].includes((item as Venue).source ?? ''))}
         <p class="events-credit">{currentItems.loading ? t.drinksCheckingLive : t.drinksSavedData}</p>
       {/if}
       {#each displayItems as item, index (item.id)}

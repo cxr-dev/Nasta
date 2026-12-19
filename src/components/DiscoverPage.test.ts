@@ -1,22 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { setLocale } from '../stores/localeStore.svelte';
+import { getSettings, replaceInMemory } from '../stores/settingsStore.svelte';
+import type { LocationSnapshot } from '../services/geo';
 import DiscoverPage from './DiscoverPage.svelte';
 
-const { load, searchStops, requestLocation, prefetch } = vi.hoisted(() => ({
+const { load, searchStops, requestLocation, prefetch, shared } = vi.hoisted(() => ({
   load: vi.fn(),
   searchStops: vi.fn(),
   requestLocation: vi.fn(),
   prefetch: vi.fn(),
+  shared: { state: { position: null, access: 'unknown', accuracy: null, isLoading: false } as LocationSnapshot },
 }));
 vi.mock('../services/featureDiscoverySession', () => ({
   loadFeatureDiscovery: load,
   peekFeatureDiscovery: () => undefined,
   prefetchFeatureDiscovery: prefetch,
+  FEATURE_DISCOVERY_VENUE_RADIUS: 1200,
 }));
 vi.mock('../services/geo', async importOriginal => ({
   ...(await importOriginal<typeof import('../services/geo')>()),
   requestLocation,
+  getLocationSnapshot: () => shared.state,
+  subscribeToLocation: (callback: (snap: LocationSnapshot) => void) => {
+    callback(shared.state);
+    return () => {};
+  },
 }));
 vi.mock('../providers/init', () => ({ transitService: { searchStops } }));
 
@@ -29,6 +38,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   load.mockResolvedValue([]);
   setLocale('sv');
+  shared.state = { position: null, access: 'unknown', accuracy: null, isLoading: false };
+  replaceInMemory({ ...getSettings(), locationServicesEnabled: false });
 });
 
 describe('Upptäck', () => {
@@ -92,5 +103,19 @@ describe('Upptäck', () => {
     expect(await view.findByText(/fortfarande ditt valda område/)).toBeTruthy();
     expect(view.getByRole('button', { name: /Nära Slussen/ })).toBeTruthy();
     expect(view.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('only defaults to an already-granted shared location when enabled; a Map station wins', async () => {
+    shared.state = { position: [gardet.lat, gardet.lon], access: 'granted', accuracy: 10, isLoading: false };
+    const view = render(DiscoverPage);
+    expect(view.getByRole('button', { name: /Välj område/ })).toBeTruthy();
+    expect(load).not.toHaveBeenCalled();
+    replaceInMemory({ ...getSettings(), locationServicesEnabled: true });
+    await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: gardet.lat, lon: gardet.lon, mode: 'beer' }));
+    expect(view.getByRole('button', { name: /Nära mig/ })).toBeTruthy();
+    await view.rerender({ context: slussen });
+    await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: slussen.lat, lon: slussen.lon, mode: 'beer' }));
+    expect(view.getByRole('button', { name: /Nära Slussen/ })).toBeTruthy();
+    expect(requestLocation).not.toHaveBeenCalled();
   });
 });

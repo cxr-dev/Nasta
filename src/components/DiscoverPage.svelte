@@ -7,11 +7,11 @@
 </script>
 
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { getLocale, getT } from '../stores/localeStore.svelte';
   import { getSettings } from '../stores/settingsStore.svelte';
   import { transitService } from '../providers/init';
-  import { requestLocation } from '../services/geo';
+  import { getLocationSnapshot, requestLocation, subscribeToLocation } from '../services/geo';
   import type { TransitStopSearchResult } from '../providers/types';
   import FeatureDiscoverySheet, { type DiscoverCategory } from './FeatureDiscoverySheet.svelte';
 
@@ -28,6 +28,8 @@
   let chooser = $state(false);
   let category = $state<DiscoverCategory>('all');
   let usingLocation = $state(false);
+  let sharedLocation = $state(getLocationSnapshot());
+  let interacted = $state(false);
   let categories = $derived<Array<{ id: DiscoverCategory; label: string }>>([
     { id: 'all', label: swedish ? 'Alla ställen' : 'All venues' },
     { id: 'beer', label: swedish ? 'Ölbarer' : 'Beer bars' },
@@ -45,6 +47,16 @@
   let contextSeen: DiscoverArea | null | undefined;
   let selection = 0;
   const chooserId = $props.id();
+
+  onMount(() => subscribeToLocation(next => { sharedLocation = next; }));
+
+  $effect(() => {
+    if (!active || context || area || interacted || !getSettings().locationServicesEnabled) return;
+    if (sharedLocation.access === 'granted' && sharedLocation.position) {
+      const [lat, lon] = sharedLocation.position;
+      selectArea({ label: '', lat, lon }, false, true);
+    }
+  });
 
   // A map entry changes the area explicitly. Rendering the tab or a new saved
   // journey must not take over a user's current selection or request location.
@@ -100,6 +112,7 @@
   }
 
   function toggleChooser() {
+    interacted = true;
     chooser = !chooser;
     if (chooser) {
       void tick().then(() => input?.focus());
@@ -112,11 +125,13 @@
   }
 
   function selectCategory(next: DiscoverCategory) {
+    interacted = true;
     category = next;
     if (!area) chooser = true;
   }
 
   async function useLocation() {
+    interacted = true;
     const request = ++selection;
     locating = true;
     locationError = false;

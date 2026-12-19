@@ -3,7 +3,7 @@ import type { Venue } from '../services/venueService';
 import osmIndex from './stockholmOsmDrinkIndex.json';
 
 // Small offline starter list, not a complete directory. Coordinates are address
-// points from OpenStreetMap; the linked venues confirm the name and category.
+// points from OpenStreetMap or the linked venue, which confirms the name and category.
 const venues = [
   ['stjartilleriet', 'Stjärtilleriet', 'Artillerigatan 13', 59.33465, 18.08142, 'cocktail', 'https://stjartilleriet.se/'],
   ['uva', 'Uva Vinbar', 'Styrmansgatan 57', 59.33673, 18.08822, 'wine', 'https://www.aristokrog.se/uvavinbar'],
@@ -12,6 +12,13 @@ const venues = [
   ['lucys', 'Lucy’s Flower Shop', 'Birger Jarlsgatan 20', 59.33658, 18.07201, 'cocktail', 'https://www.visitstockholm.com/o/lucys-flower-shop/'],
   ['roda-huset', 'Röda Huset', 'Malmskillnadsgatan 9', 59.33268, 18.06617, 'cocktail', 'https://rodahuset.nu/'],
   ['cork', 'Cork Vinbar', 'Stora Nygatan 22', 59.32443, 18.06878, 'wine', 'https://corkvinbar.se/'],
+  ['man-in-the-moon', 'Man in the Moon', 'Tegnérgatan 2C', 59.34076, 18.06413, 'beer', 'https://www.visitstockholm.com/o/man-in-the-moon/'],
+  ['munkbron', 'Munkbron', 'Lilla Nygatan 2', 59.32448, 18.06748, 'beer', 'https://munkbron.com/'],
+  ['omnipollos-hatt', 'Omnipollos Hatt', 'Hökens gata 1A', 59.31804, 18.07220, 'beer', 'https://omnipollos-hatt.myshopify.com/'],
+  ['mikkeller-sodermalm', 'Mikkeller Södermalm', 'Östgötagatan 33', 59.31486, 18.07650, 'beer', 'https://www.mikkeller.com/locations/mikkeller-soedermalm'],
+  ['brewdog-kungsholmen', 'BrewDog Kungsholmen', 'Sankt Eriksgatan 56', 59.33624, 18.03420, 'beer', 'https://brewdog.com/pages/bars/kungsholmen'],
+  ['lion-bar-gardet', 'Lion Bar Gärdet', 'Furusundsgatan 20', 59.34623, 18.10093, 'beer', 'https://lionbar.se/restauranger/lion-bar-gardet/'],
+  ['tudor-arms', 'Tudor Arms', 'Grevgatan 31', 59.33497, 18.08542, 'beer', 'https://www.tudorarms.com/main.html'],
 ] as const;
 
 export const WINE_COCKTAIL_RADIUS = 3000;

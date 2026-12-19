@@ -67,6 +67,31 @@ test.describe("PWA runtime", () => {
     await expect(page.locator('.primary-dock').getByRole('button')).toHaveText(['Departures', 'Map', 'Journeys', 'Explore']);
   });
 
+  test('keeps Explore and Journeys visible after leaving Map with the PWA worker active', async ({ page, context }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('nasta_settings', JSON.stringify({ design: 'viola', language: 'en', theme: 'dark', locationServicesEnabled: false }));
+      localStorage.setItem('nasta_routes', JSON.stringify([{ id: 'pwa-page', name: 'My departures', segments: [] }]));
+    });
+    await context.route('**/basemaps.cartocdn.com/**', route =>
+      route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
+    await context.route('**/*.integration.sl.se/**', route => route.fulfill({ json: { departures: [] } }));
+    await page.goto('/Nasta/');
+    await waitForServiceWorker(page);
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    const dock = page.getByRole('navigation', { name: 'Page navigation' });
+    await dock.getByRole('button', { name: 'Map', exact: true }).tap();
+    await expect(page.locator('.nearby-map.fullscreen')).toBeVisible();
+    await dock.getByRole('button', { name: 'Explore', exact: true }).tap();
+    await expect(page.getByRole('button', { name: 'Beer bars' })).toBeVisible();
+    await expect(page.locator('.nearby-viewport')).not.toBeVisible();
+    await dock.getByRole('button', { name: 'Journeys', exact: true }).tap();
+    await expect(page.getByRole('button', { name: 'Find route' })).toBeVisible();
+    await expect(page.locator('.nearby-viewport')).not.toBeVisible();
+    await dock.getByRole('button', { name: 'Map', exact: true }).tap();
+    await expect(page.locator('.nearby-map.fullscreen')).toBeVisible();
+  });
+
   test('shows useful cached departures offline and replaces them with live data on reconnect', async ({ page, context }) => {
     let live = false;
     await context.route('**/*.integration.sl.se/**', async (route) => {
