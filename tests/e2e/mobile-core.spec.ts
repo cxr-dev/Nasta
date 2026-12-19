@@ -32,13 +32,16 @@ test.describe('mobile saved commute', { tag: '@mobile-core' }, () => {
     await expect(result).toHaveCount(1);
     await result.tap();
     await page.getByRole('button', { name: 'Add journey', exact: true }).tap();
-    const journey = page.locator('.page-slot:not(.page-slot-preview) .journey-card');
+    const journey = page.locator('.journey-row');
     await expect(journey).toContainText('Slussen');
-    await journey.locator('.card-main').tap();
-    await expect(journey).toContainText('Odenplan');
-    await expect(journey).toContainText('14');
+    await journey.tap();
+    await page.getByText('Full journey', { exact: true }).tap();
+    const overview = page.getByTestId('journeys-page').getByTestId('journey-route-overview');
+    await expect(overview).toContainText('Odenplan');
+    await expect(overview).toContainText('14');
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('nasta_routes')!)[0].segments.length)).toBe(1);
     await page.reload();
+    await page.getByRole('navigation', { name: 'Page navigation' }).getByRole('button', { name: 'Journeys', exact: true }).tap();
     await expect(journey).toContainText('Slussen');
   });
 

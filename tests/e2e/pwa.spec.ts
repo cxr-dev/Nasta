@@ -64,7 +64,7 @@ test.describe("PWA runtime", () => {
     await expect(page.locator('html')).toHaveAttribute('data-design', 'classic');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('heading', { name: 'Arbete', exact: true })).toBeVisible();
-    await expect(page.locator('.primary-dock')).toHaveCount(0);
+    await expect(page.locator('.primary-dock').getByRole('button')).toHaveText(['Departures', 'Map', 'Journeys', 'Explore']);
   });
 
   test('shows useful cached departures offline and replaces them with live data on reconnect', async ({ page, context }) => {
