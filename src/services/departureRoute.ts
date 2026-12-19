@@ -6,7 +6,7 @@ import {
 export interface DepartureRoute {
   points: RoutePoint[];
   geometry: [number, number][];
-  kind: "geometry" | "approximate" | "unavailable";
+  kind: "geometry" | "stops-only" | "unavailable";
 }
 
 function canonicalStopName(name?: string): string {
@@ -47,17 +47,56 @@ function nearEnough(left: [number, number] | null, right: [number, number] | nul
   return !left || !right || stopDistanceMeters(left, right) <= 900;
 }
 
-function followsLeg(
-  coordinates: [number, number][],
-  start: [number, number] | null,
-  end: [number, number] | null,
-): boolean {
+// Allow stop/platform coordinates to be offset from the line (e.g. at a large
+// interchange), but never accept a shape that skips intermediate stops.
+const STOP_SHAPE_TOLERANCE_METERS = 90;
+
+function followsStops(coordinates: [number, number][], points: RoutePoint[]): boolean {
   const first = coordinates[0];
   const last = coordinates[coordinates.length - 1];
-  if (!nearEnough(start, first) || !nearEnough(end, last)) return false;
-  return !start || !end ||
-    stopDistanceMeters(start, first) + stopDistanceMeters(end, last) <=
-    stopDistanceMeters(start, last) + stopDistanceMeters(end, first) + 60;
+  const start = points[0].coord;
+  const end = points[points.length - 1].coord;
+  const close = (a: [number, number] | null, b: [number, number] | null) =>
+    !a || !b || stopDistanceMeters(a, b) <= STOP_SHAPE_TOLERANCE_METERS;
+  if (!close(start, first) || !close(end, last)) return false;
+  if (start && end && stopDistanceMeters(start, first) > stopDistanceMeters(start, last) &&
+      stopDistanceMeters(end, last) > stopDistanceMeters(end, first)) return false;
+
+  // Walk the polyline in travel order, looking for the first intersection of
+  // each stop's tolerance circle with the current or any remaining segment.
+  // Use degrees as local planar units, scaling longitude at the stop latitude.
+  const radius = STOP_SHAPE_TOLERANCE_METERS / 111_200;
+  let segment = 0, progress = 0;
+  stops: for (const { coord } of points.slice(1, -1)) {
+    if (!coord) continue;
+    const scale = Math.cos(coord[0] * Math.PI / 180);
+    for (; segment < coordinates.length - 1; segment += 1, progress = 0) {
+      const [lat, lon] = coordinates[segment];
+      const next = coordinates[segment + 1];
+      const x = lat - coord[0], y = (lon - coord[1]) * scale;
+      const dx = next[0] - lat, dy = (next[1] - lon) * scale;
+      const length = dx * dx + dy * dy;
+      if (!length) continue;
+      const dot = x * dx + y * dy;
+      const discriminant = dot * dot - length * (x * x + y * y - radius * radius);
+      if (discriminant < 0) continue;
+      const span = Math.sqrt(discriminant);
+      const entry = Math.max(progress, (-dot - span) / length);
+      if (entry > Math.min(1, (-dot + span) / length)) continue;
+      progress = entry;
+      continue stops;
+    }
+    return false;
+  }
+  return true;
+}
+
+function sameStopSequence(left: RoutePoint[], right: RoutePoint[]): boolean {
+  return left.length === right.length && left.every((stop, i) => {
+    const other = right[i];
+    return stop.name === other.name && (!stop.coord || !other.coord ||
+      stopDistanceMeters(stop.coord, other.coord) <= STOP_SHAPE_TOLERANCE_METERS);
+  });
 }
 
 async function findPlannerStops(name: string, signal?: AbortSignal): Promise<StopFinderLocation[]> {
@@ -125,9 +164,9 @@ function matchDepartureLeg(
   const coords = leg.coords;
   const geometry = Array.isArray(coords) && coords.length >= 2 && coords.every(validCoord) &&
     coords.some(([lat, lon]) => lat !== coords[0][0] || lon !== coords[0][1]) &&
-    followsLeg(coords, points[0].coord, points[points.length - 1].coord)
+    followsStops(coords, points)
     ? coords : [];
-  return { points, geometry, kind: geometry.length ? "geometry" : "approximate" };
+  return { points, geometry, kind: geometry.length ? "geometry" : "stops-only" };
 }
 
 /**
@@ -155,6 +194,7 @@ export async function resolveDepartureRoute(
   if (cached && Date.now() - cached.ts < ROUTE_GEOMETRY_TTL_MS) return cached.route;
   if (cached) departureRouteCache.delete(key);
 
+  let stopsOnly: DepartureRoute | null = null;
   try {
     const [destinationSites, originSites] = await Promise.all([
       findPlannerStops(destination, signal),
@@ -165,7 +205,6 @@ export async function resolveDepartureRoute(
     if (signal?.aborted || !startId) return unavailable;
     const source = { name: origin.name, coord: validCoord(origin.coord) ? origin.coord : stopCoord(originSite) };
     for (const query of ["&max_changes=0", ""]) {
-      let approximate: DepartureRoute | null = null;
       for (const destinationSite of destinationSites) {
         const endId = numericSiteGid(destinationSite.id);
         if (!endId || startId === endId) continue;
@@ -176,22 +215,20 @@ export async function resolveDepartureRoute(
           for (const leg of Array.isArray(journey?.legs) ? journey.legs : []) {
             if (!leg) continue;
             const route = matchDepartureLeg(leg, source, destination, destinationCoord, wantedLine, directionCode);
-            if (!route) continue;
+            if (!route || (stopsOnly && !sameStopSequence(stopsOnly.points, route.points))) continue;
             if (route.kind === "geometry") {
               departureRouteCache.set(key, { route, ts: Date.now() });
               return route;
             }
-            approximate ??= route;
+            stopsOnly ??= route;
           }
         }
-      }
-      if (approximate) {
-        departureRouteCache.set(key, { route: approximate, ts: Date.now() });
-        return approximate;
       }
     }
   } catch {
     // Network failures and cancellation leave the dedicated trip view usable.
   }
-  return unavailable;
+  // Do not cache an incomplete shape for an hour. A later selection or retry
+  // can recover the verified path once the planner returns it.
+  return signal?.aborted ? unavailable : stopsOnly ?? unavailable;
 }

@@ -28,9 +28,9 @@
   const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
   const DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
-  let { active, retainOnDeactivate = false, location, stops = [], selectedId = null, boardStop = null, includeLocationWithBoardStop = false, interactionMode = 'embedded', resetViewToken = 0, overviewZoom = 14.2, label, locationLabel = 'You are here', route = [], routeGeometry = [], routeDetail = false, routeApproximate = false, routeBottomFraction = 0, center = null, fitStops = false, showLocationMarker = true, markerStyle = 'dot', markerDetail, focusStop = null, onSelectStop, onLoading, onReady, onFatalError }: {
+  let { active, retainOnDeactivate = false, location, stops = [], selectedId = null, boardStop = null, includeLocationWithBoardStop = false, interactionMode = 'embedded', resetViewToken = 0, overviewZoom = 14.2, label, locationLabel = 'You are here', route = [], routeGeometry = [], routeDetail = false, routeBottomFraction = 0, center = null, fitStops = false, showLocationMarker = true, markerStyle = 'dot', markerDetail, focusStop = null, onSelectStop, onLoading, onReady, onFatalError }: {
     active: boolean; retainOnDeactivate?: boolean; location: LocationSnapshot; stops?: TransitStopSearchResult[]; selectedId?: string | null;
-    boardStop?: TransitStopSearchResult | null; includeLocationWithBoardStop?: boolean; interactionMode?: 'embedded' | 'fullscreen'; resetViewToken?: number; overviewZoom?: number; label: string; locationLabel?: string; route?: Array<{ name: string; coord: [number, number] | null }>; routeGeometry?: Array<[number, number]>; routeDetail?: boolean; routeApproximate?: boolean; routeBottomFraction?: number; center?: [number, number] | null; fitStops?: boolean; showLocationMarker?: boolean; markerStyle?: 'dot' | 'icon' | 'label' | 'selected-label'; markerDetail?: (stop: TransitStopSearchResult) => string; focusStop?: { coord: [number, number]; revealOnly: boolean; maxVisibleFraction?: number } | null; onSelectStop?: (stop: TransitStopSearchResult) => void;
+    boardStop?: TransitStopSearchResult | null; includeLocationWithBoardStop?: boolean; interactionMode?: 'embedded' | 'fullscreen'; resetViewToken?: number; overviewZoom?: number; label: string; locationLabel?: string; route?: Array<{ name: string; coord: [number, number] | null }>; routeGeometry?: Array<[number, number]>; routeDetail?: boolean; routeBottomFraction?: number; center?: [number, number] | null; fitStops?: boolean; showLocationMarker?: boolean; markerStyle?: 'dot' | 'icon' | 'label' | 'selected-label'; markerDetail?: (stop: TransitStopSearchResult) => string; focusStop?: { coord: [number, number]; revealOnly: boolean; maxVisibleFraction?: number } | null; onSelectStop?: (stop: TransitStopSearchResult) => void;
     onLoading?: () => void; onReady?: () => void; onFatalError?: () => void;
   } = $props();
 
@@ -252,7 +252,7 @@
       svg.append(detailRouteCasing, detailRoutePath);
       container.insertBefore(svg, container.querySelector('.maplibregl-marker'));
     }
-    const coords = (routeGeometry.length >= 2 ? routeGeometry : route.map(p => p.coord))
+    const coords = routeGeometry
       .filter((point): point is [number, number] => !!point && point.every(Number.isFinite));
     const d = coords.length < 2 ? '' : coords.map(([lat, lon], i) => {
       const { x, y } = map.project([lon, lat]);
@@ -260,14 +260,12 @@
     }).join(' ');
     detailRouteCasing?.setAttribute('d', d);
     detailRoutePath.setAttribute('d', d);
-    detailRoutePath.classList.toggle('approximate', routeApproximate);
-    detailRouteCasing?.classList.toggle('approximate', routeApproximate);
   }
 
   function drawRoute() {
     if (!map || !ready || !maplibregl) return;
     if (routeDetail) { drawDetailRoute(); return; }
-    const coords = (routeGeometry.length >= 2 ? routeGeometry : route.map((p) => p.coord))
+    const coords = routeGeometry
       .filter((c): c is [number, number] => !!c && c.every(Number.isFinite));
     if (coords.length < 2) {
       clearRouteLayer();
@@ -307,18 +305,6 @@
         },
       });
     } catch { clearRouteLayer(); }
-  }
-
-  function routeMarkerElement(name: string) {
-    const element = document.createElement('div');
-    element.className = 'nearby-stop-marker route-stop-marker';
-    element.setAttribute('role', 'img');
-    element.setAttribute('aria-label', name);
-    const dot = document.createElement('span');
-    dot.className = 'nearby-stop-marker-dot';
-    dot.setAttribute('aria-hidden', 'true');
-    element.append(dot);
-    return element;
   }
 
   function detailMarker(stop: TransitStopSearchResult, index: number) {
@@ -365,15 +351,6 @@
     }
     drawRoute();
     fitStopBounds();
-    if (!routeDetail && routeGeometry.length < 2 && route.length > 0) {
-      for (const point of route) {
-        if (!point.coord || !point.coord.every(Number.isFinite)) continue;
-        try {
-          markers.push(new maplibregl.Marker({ element: routeMarkerElement(point.name) })
-            .setLngLat([point.coord[1], point.coord[0]]).addTo(map));
-        } catch { /* One bad route point must not suppress the others. */ }
-      }
-    }
   }
   function fitStopBounds() {
     if (!fitStops || !ready || !map || !maplibregl || boardStop || stops.length < 2) return;
@@ -437,7 +414,7 @@
     try { map.jumpTo?.({ center: [mapCenter[1], mapCenter[0]], zoom: boardStop ? 15.5 : overviewZoom }); }
     catch { reportFatalError(); }
   });
-  $effect(() => { active; stops; selectedId; boardStop; includeLocationWithBoardStop; route; routeGeometry; routeDetail; routeApproximate; center; fitStops; location.position; markerStyle; markerDetail; showLocationMarker; if (active) updateMarkers(); });
+  $effect(() => { active; stops; selectedId; boardStop; includeLocationWithBoardStop; route; routeGeometry; routeDetail; center; fitStops; location.position; markerStyle; markerDetail; showLocationMarker; if (active) updateMarkers(); });
   $effect(() => { setMapInteractionMode(interactionMode); resize(); });
   $effect(() => {
     const target = focusStop;
@@ -508,7 +485,6 @@
   :global(.trip-route-casing), :global(.trip-route-path) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   :global(.trip-route-casing) { stroke: #542718; stroke-width: 8; }
   :global(.trip-route-path) { stroke: #ff9a70; stroke-width: 4; }
-  :global(.trip-route-path.approximate), :global(.trip-route-casing.approximate) { stroke-dasharray: 8 9; }
   :global(.trip-map-pin) { width: 44px; height: 44px; padding: 0; border: 0; color: var(--text); background: transparent; display: grid; place-items: center; cursor: pointer; }
   :global(.trip-pin-dot) { width: 8px; height: 8px; border: 2px solid #fff4e8; border-radius: 100%; background: #ad482f; box-shadow: 0 0 0 1px #452015; }
   :global(.trip-map-pin.key-stop .trip-pin-dot) { width: 12px; height: 12px; }
@@ -534,8 +510,6 @@
   :global(.nearby-stop-marker-name) { max-width: 132px; overflow: hidden; font-size: 11px; font-weight: 700; text-overflow: ellipsis; }
   :global(.nearby-stop-marker-copy small) { color: var(--text-secondary); font-size: 9px; line-height: 1.2; }
   :global(.nearby-stop-marker-card.selected .nearby-stop-marker-copy small) { color: color-mix(in srgb, var(--text-on-accent) 86%, transparent); }
-  :global(.nearby-stop-marker.route-stop-marker) { width: 26px; height: 26px; }
-  :global(.nearby-stop-marker.route-stop-marker .nearby-stop-marker-dot) { width: 13px; height: 13px; border-width: 2px; box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 26%, transparent); }
   :global(.nearby-stop-marker:focus-visible) { outline: 3px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
   :global(.nearby-user-marker) { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; pointer-events: none; }
   :global(.nearby-user-marker-dot) { width: 17px; height: 17px; border: 3px solid #fff; border-radius: 50%; background: #1677e8; box-shadow: 0 0 0 5px color-mix(in srgb, #1677e8 24%, transparent), 0 1px 4px color-mix(in srgb, #000 32%, transparent); }
