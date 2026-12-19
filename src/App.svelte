@@ -1793,8 +1793,9 @@ function closeSettingsPanel() {
     outline: none;
   }
 
-  :global([data-trip-pointer-focus]:focus) {
-    outline: none;
+  /* Pointer-only restoration overrides component focus rings until keyboard input or blur. */
+  :global(button[data-trip-pointer-focus]:focus) {
+    outline: none !important;
   }
 
   /* Global button press feedback for snappy feel */
