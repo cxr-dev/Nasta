@@ -49,21 +49,48 @@ describe('Upptäck', () => {
     const view = render(DiscoverPage, { props: { journeyDestination: gardet } });
     await fireEvent.click(view.getByRole('button', { name: /Välj område/ }));
     await fireEvent.click(view.getByRole('button', { name: /Resans mål.*Gärdet/ }));
-    await fireEvent.click(await view.findByRole('tab', { name: 'Evenemang' }));
+    await fireEvent.click(await view.findByRole('button', { name: 'Evenemang' }));
     await view.rerender({ context: slussen, journeyDestination: gardet });
     await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: slussen.lat, lon: slussen.lon, mode: 'events' }));
-    expect(view.getByRole('tab', { name: 'Evenemang' }).getAttribute('aria-selected')).toBe('true');
+    expect(view.getByRole('button', { name: 'Evenemang' }).getAttribute('aria-pressed')).toBe('true');
     expect(requestLocation).not.toHaveBeenCalled();
   });
 
   it('makes GPS opt-in and explains how to continue when permission is denied', async () => {
     requestLocation.mockResolvedValue(null);
     const view = render(DiscoverPage);
-    await fireEvent.click(view.getByRole('button', { name: /Välj område/ }));
     expect(requestLocation).not.toHaveBeenCalled();
     await fireEvent.click(view.getByRole('button', { name: 'Använd min plats' }));
     expect(requestLocation).toHaveBeenCalledTimes(1);
     expect(await view.findByText(/fortfarande söka efter en station/)).toBeTruthy();
     expect(view.getByRole('searchbox')).toBeTruthy();
+  });
+
+  it('lets the user choose a specific category before granting location and sends only the needed provider query', async () => {
+    requestLocation.mockResolvedValue([gardet.lat, gardet.lon]);
+    load.mockImplementation(async ({ mode }) => mode === 'wineCocktail' ? [
+      { id: 'wine-1', name: 'Vinbaren', lat: gardet.lat, lon: gardet.lon, _classified: 'wine' },
+      { id: 'cocktail-1', name: 'Cocktailbaren', lat: gardet.lat, lon: gardet.lon, _classified: 'cocktail' },
+    ] : []);
+    const view = render(DiscoverPage);
+    await fireEvent.click(view.getByRole('button', { name: 'Cocktailbarer' }));
+    expect(requestLocation).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    await fireEvent.click(view.getByRole('button', { name: 'Använd min plats' }));
+    await waitFor(() => expect(load).toHaveBeenCalledWith({ lat: gardet.lat, lon: gardet.lon, mode: 'wineCocktail' }));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(await view.findByText('Cocktailbaren')).toBeTruthy();
+    expect(view.queryByText('Vinbaren')).toBeNull();
+    expect(view.getByRole('button', { name: /Cocktailbaren/i })).toBeTruthy();
+    expect(view.getByRole('button', { name: /Nära mig/ })).toBeTruthy();
+  });
+
+  it('keeps the existing station and results if a location update is denied', async () => {
+    requestLocation.mockResolvedValue(null);
+    const view = render(DiscoverPage, { props: { context: slussen } });
+    await fireEvent.click(view.getByRole('button', { name: 'Använd min plats' }));
+    expect(await view.findByText(/fortfarande ditt valda område/)).toBeTruthy();
+    expect(view.getByRole('button', { name: /Nära Slussen/ })).toBeTruthy();
+    expect(view.queryByRole('searchbox')).toBeNull();
   });
 });

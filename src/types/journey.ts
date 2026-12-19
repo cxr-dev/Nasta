@@ -9,6 +9,7 @@ export interface PlatformAdviceContext {
   platformId: string;
   line: string;
   directionId: string;
+  approachPlatformId?: string;
   kind: 'exit' | 'transfer';
   targetId: string;
 }
@@ -52,6 +53,8 @@ export interface JourneyLeg {
   /** Deprecated field in saved trips. Never present it as advice. */
   platformPosition?: PlatformPosition;
   platformAdvice?: PlatformAdvice;
+  /** Optional destinations to offer explicitly; never display their advice by default. */
+  platformExitChoices?: PlatformAdvice[];
 }
 
 /** A walking or interchange interval placed before a transit leg. */

@@ -3,9 +3,10 @@
   import { getLocale, getT } from '../stores/localeStore.svelte';
   import { getSettings } from '../stores/settingsStore.svelte';
   import type { Page, Segment } from '../types/page';
-  import type { ActiveJourneySnapshot, JourneyMeta } from '../types/journey';
+  import type { ActiveJourneySnapshot, JourneyMeta, Journey } from '../types/journey';
   import type { SavedJourneyAction } from '../lib/savedJourneyLifecycle';
   import { buildJourneySteps, clearConfirmedJourneyProgress, journeyProgressKey, readConfirmedJourneyProgress, saveConfirmedJourneyProgress, type JourneyStep } from '../lib/journeySteps';
+  import JourneySearch from './JourneySearch.svelte';
   import JourneyCard from './JourneyCard.svelte';
   import SavedCardActionsSheet from './SavedCardActionsSheet.svelte';
   import type { SavedCardActionId } from '../lib/savedCardActions';
@@ -17,6 +18,7 @@
     pages: Page[];
     focusedJourneyId?: string | null;
     onSearch: () => void;
+    onSaveJourney?: (journey: Journey) => boolean | void;
     onAction: (pageId: string, segmentId: string, action: SavedJourneyAction) => void;
     onEdit?: (pageId: string, segment: Segment) => void;
     onSavedCardAction?: (pageId: string, segment: Segment, action: SavedCardActionId) => void;
@@ -26,7 +28,7 @@
 
   type Entry = { pageId: string; pageName: string; segment: Segment; meta: JourneyMeta; key: string };
 
-  let { pages, focusedJourneyId = null, onSearch, onAction, onEdit, onSavedCardAction, onMove, onShare }: Props = $props();
+  let { pages, focusedJourneyId = null, onSearch, onSaveJourney, onAction, onEdit, onSavedCardAction, onMove, onShare }: Props = $props();
   const t = $derived(getT());
   const sv = $derived(getLocale() === 'sv');
   const viola = $derived(getSettings().design === 'viola');
@@ -211,7 +213,7 @@
         {/if}
       </div>
       {#if step.kind === 'board'}
-        <TrainPosition advice={step.leg.platformAdvice} />
+        <TrainPosition advice={step.leg.platformAdvice} exitChoices={step.leg.platformExitChoices} />
         {#if step.leg.departureTime <= clock}
           <p class="info">{sv ? 'Den planerade avgångstiden har passerat. Kontrollera avgången innan du kliver på.' : 'The planned departure time has passed. Check the departure before boarding.'}</p>
         {/if}
@@ -261,7 +263,11 @@
       <h1 tabindex="-1" bind:this={title}>{t.journeysSection}</h1>
       <p class="subtitle">{sv ? 'Sök en ny resa eller fortsätt där du var.' : 'Search for a new trip or pick up where you left off.'}</p>
     </header>
-    <button class="action primary search" type="button" onclick={onSearch}>{sv ? 'Sök resa' : 'Search journey'}</button>
+    {#if onSaveJourney}
+      <JourneySearch inline instanceId="journeys-planner" onSelect={onSaveJourney} />
+    {:else}
+      <button class="action primary search" type="button" onclick={onSearch}>{sv ? 'Sök resa' : 'Search journey'}</button>
+    {/if}
     {#if active.length > 0}
       <h2 class="section-title">{t.journeyActive}</h2>
       <div class="rows">{#each active as entry (entry.key)}{@render row(entry)}{/each}</div>

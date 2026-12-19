@@ -703,7 +703,11 @@ export async function fetchNearbyVenues(
             const price = dup.rawPrice;
             const drink = dup.drinkName;
             const happy = dup.happyHourPrice;
+            // Keep the beer provider's category when the matching OSM entry
+            // has no useful drink taxonomy of its own.
+            const classified = dup._classified;
             Object.assign(dup, v);
+            dup._classified ??= classified;
             dup.rawPrice = price;
             dup.drinkName = drink;
             dup.happyHourPrice = happy;

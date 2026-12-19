@@ -129,6 +129,32 @@
     map.doubleClickZoom?.disable?.();
     map.keyboard?.disable?.();
   }
+  // iOS WebKit can start page zoom even when touch-action is none. Cancel
+  // only gestures starting on an active fullscreen map; MapLibre still
+  // receives the same touch events, and the rest of the app stays zoomable.
+  function captureMapPinch(node: HTMLElement) {
+    const cancelTouchZoom = (event: TouchEvent) => {
+      if (active && interactionMode === 'fullscreen' && event.touches.length > 1 && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    const cancelSafariZoom = (event: Event) => {
+      if (active && interactionMode === 'fullscreen' && event.cancelable) event.preventDefault();
+    };
+    const options = { passive: false };
+    node.addEventListener('touchstart', cancelTouchZoom, options);
+    node.addEventListener('touchmove', cancelTouchZoom, options);
+    node.addEventListener('gesturestart', cancelSafariZoom, options);
+    node.addEventListener('gesturechange', cancelSafariZoom, options);
+    return {
+      destroy() {
+        node.removeEventListener('touchstart', cancelTouchZoom);
+        node.removeEventListener('touchmove', cancelTouchZoom);
+        node.removeEventListener('gesturestart', cancelSafariZoom);
+        node.removeEventListener('gesturechange', cancelSafariZoom);
+      },
+    };
+  }
   function markerElement(stop: TransitStopSearchResult, selected: boolean) {
     const interactive = Boolean(onSelectStop);
     const element = document.createElement(interactive ? 'button' : 'div');
@@ -476,11 +502,13 @@
   });
 </script>
 
-<div class="nearby-map" class:fullscreen={interactionMode === 'fullscreen'} bind:this={host} role="group" aria-label={label} aria-busy={!ready}></div>
+<div class="nearby-map" class:fullscreen={interactionMode === 'fullscreen'} bind:this={host} use:captureMapPinch role="group" aria-label={label} aria-busy={!ready}></div>
 
 <style>
   .nearby-map { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; }
-  .nearby-map.fullscreen { touch-action: none; }
+  .nearby-map.fullscreen,
+  .nearby-map.fullscreen :global(.maplibregl-canvas-container),
+  .nearby-map.fullscreen :global(.maplibregl-canvas) { touch-action: none; }
   :global(.trip-route-overlay) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
   :global(.trip-route-casing), :global(.trip-route-path) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   :global(.trip-route-casing) { stroke: #542718; stroke-width: 8; }

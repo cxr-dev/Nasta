@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TrainPosition from './TrainPosition.svelte';
   import TransportIcon from './TransportIcon.svelte';
   import { getT } from '../stores/localeStore.svelte';
   import gsap from 'gsap';
@@ -21,6 +22,7 @@
     moreActionsLabel,
     onShare,
     reviewOnly = false,
+    showPlatformAdvice = false,
   }: {
     journeyMeta: JourneyMeta;
     segmentId?: string;
@@ -33,6 +35,7 @@
     moreActionsLabel?: string;
     onShare?: () => void;
     reviewOnly?: boolean;
+    showPlatformAdvice?: boolean;
   } = $props();
 
   let t = $derived(getT());
@@ -349,6 +352,9 @@
                 {/if}
               </div>
             </button>
+            {#if showPlatformAdvice && (leg.platformAdvice || leg.platformExitChoices?.length)}
+              <TrainPosition advice={leg.platformAdvice} exitChoices={leg.platformExitChoices} />
+            {/if}
             {#if i === focusedLegIndex && leg.stops && leg.stops.length > 0}
               <div class="stop-sequence">
                 <span class="stop-sequence-label">{(t.journeyStopsCount ?? '{count} stops').replace('{count}', String(leg.stops.length))}</span>

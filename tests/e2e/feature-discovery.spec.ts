@@ -253,12 +253,34 @@ test.describe("Explore tab", () => {
     });
   });
 
+  test("requests location only after the explicit button and opens the category near me", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }) => {
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+        getCurrentPosition(success: PositionCallback) {
+          window.dispatchEvent(new Event("test:location-request"));
+          success({ coords: {latitude: 59.3293, longitude: 18.0686, accuracy: 10}, timestamp: Date.now() } as GeolocationPosition);
+        },
+      } });
+      window.addEventListener("test:location-request", () => document.body.setAttribute("data-location-requested", "true"));
+    });
+    await page.getByRole("navigation", { name: "Page navigation" }).getByRole("button", { name: "Explore", exact: true }).click();
+    const view = page.getByTestId("discover-page");
+    await view.getByRole("button", { name: "Beer bars", exact: true }).click();
+    await expect(page.locator("body")).not.toHaveAttribute("data-location-requested", "true");
+    await view.getByRole("button", { name: "Use my location", exact: true }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-location-requested", "true");
+    await expect(view.getByRole("button", { name: /Near me/ })).toBeVisible();
+    await expect(view.getByText("Tap Room", { exact: true })).toBeVisible();
+    await expect(view.getByRole("button", { name: /Open in Maps.*Tap Room/i })).toBeVisible();
+    await expect(view.getByText("Quay Wine Bar", { exact: true })).toHaveCount(0);
+  });
+
   test("opens the Explore tab and shows venues even before the former afterwork hour", async ({
     page,
   }) => {
     const sheet = await openFeatureDiscovery(page);
 
-    await expect(sheet.getByRole("tab", { name: /Venues/i })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "All venues", exact: true })).toBeVisible();
 
     await expect(sheet.getByText("Tap Room", { exact: true })).toBeVisible({
       timeout: 10000,
@@ -269,26 +291,28 @@ test.describe("Explore tab", () => {
     page,
   }) => {
     const sheet = await openFeatureDiscovery(page);
-    const afterworkTab = sheet.getByRole("tab", { name: /Venues/i });
-    await expect(afterworkTab).toHaveAttribute("aria-selected", "true");
+    const afterworkTab = sheet.getByRole("button", { name: "All venues", exact: true });
+    await expect(afterworkTab).toHaveAttribute("aria-pressed", "true");
     await expect(sheet.getByText("Tap Room", { exact: true })).toBeVisible({ timeout: 10000 });
 
-    const eventsTab = sheet.getByRole("tab", { name: /Events/i });
+    const eventsTab = sheet.getByRole("button", { name: "Events", exact: true });
     await eventsTab.click();
-    await expect(eventsTab).toHaveAttribute("aria-selected", "true");
+    await expect(eventsTab).toHaveAttribute("aria-pressed", "true");
     await expect(sheet.getByRole("heading", { name: "Jazz Night" })).toBeVisible({ timeout: 10000 });
   });
 
   test("loads a venue from the new provider with a fresh browser session", { tag: "@mobile-core" }, async ({ page }) => {
     const sheet = await openFeatureDiscovery(page);
-    await sheet.getByRole("button", { name: /Wine.*Cocktail/i }).click();
+    await sheet.getByRole("button", { name: "Wine bars", exact: true }).click();
     await expect(sheet.getByText("Quay Wine Bar", { exact: true })).toBeVisible();
   });
 
   test("shows real local wine and cocktail bars when Overpass is unavailable", { tag: ["@mobile-core", "@mobile-smoke"] }, async ({ page }) => {
     const sheet = await openFeatureDiscovery(page);
-    await sheet.getByRole("button", { name: /Wine.*Cocktail/i }).click();
+    await sheet.getByRole("button", { name: "Wine bars", exact: true }).click();
     await expect(sheet.getByText("Uva Vinbar", { exact: true })).toBeVisible({ timeout: 2500 });
+    await expect(sheet.getByText("Stjärtilleriet", { exact: true })).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Cocktail bars", exact: true }).click();
     await expect(sheet.getByText("Stjärtilleriet", { exact: true })).toBeVisible();
     await expect(sheet.getByText("Tap Room", { exact: true })).toHaveCount(0);
     await expect(sheet.locator(".error-card")).toHaveCount(0);
@@ -317,7 +341,7 @@ test.describe("Explore tab", () => {
       if (new URL(request.url()).hostname === 'images.unsplash.com') externalImageRequests.push(request.url());
     });
     const sheet = await openFeatureDiscovery(page);
-    await sheet.getByRole("tab", { name: /Events/i }).click();
+    await sheet.getByRole("button", { name: "Events", exact: true }).click();
     const card = sheet.locator("article").filter({ hasText: "Jazz Night" });
     await expect(card).toBeVisible({ timeout: 10000 });
 
@@ -337,7 +361,7 @@ test.describe("Explore tab", () => {
   test("restores the fixed category fallback if a local editorial image fails", async ({ page }) => {
     await page.route('**/venue-mood/event-*', (route) => route.abort());
     const sheet = await openFeatureDiscovery(page);
-    await sheet.getByRole("tab", { name: /Events/i }).click();
+    await sheet.getByRole("button", { name: "Events", exact: true }).click();
     const card = sheet.locator("article").filter({ hasText: "Jazz Night" });
     await expect(card).toBeVisible({ timeout: 10000 });
     const visual = card.locator('.event-visual');

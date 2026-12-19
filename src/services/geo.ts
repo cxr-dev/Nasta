@@ -126,8 +126,8 @@ export function subscribeToLocation(listener: (snapshot: LocationSnapshot) => vo
  * Requests the current location. Concurrent callers share one browser request, and callers that
  * unmount do not cancel the request for other consumers.
  */
-export function requestLocation(): Promise<[number, number] | null> {
-  if (locationSnapshot.position) return Promise.resolve(locationSnapshot.position);
+export function requestLocation({ fresh = false }: { fresh?: boolean } = {}): Promise<[number, number] | null> {
+  if (!fresh && locationSnapshot.position) return Promise.resolve(locationSnapshot.position);
   if (locationRequest) return locationRequest;
   if (!hasGeolocation()) {
     publishLocationSnapshot({ position: null, accuracy: null, isLoading: false, access: 'unsupported' });

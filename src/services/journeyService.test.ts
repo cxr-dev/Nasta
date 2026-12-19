@@ -148,6 +148,32 @@ describe('journey prioritization', () => {
   });
 });
 
+describe('mixed journey endpoints', () => {
+  it('keeps a coordinate origin when only the destination stop ID is available', async () => {
+    const queries: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (value: string) => {
+      const url = new URL(value);
+      queries.push(url);
+      if (url.pathname.endsWith('/stop-finder')) {
+        return new Response(JSON.stringify({ locations: [
+          { id: '9091001000009117', name: 'Odenplan', disassembledName: 'Odenplan', type: 'stop' },
+        ] }));
+      }
+      return new Response(JSON.stringify({ journeys: [] }));
+    }));
+    try {
+      await searchJourneys({ origin: 'Min plats', originCoord: [59.345, 18.095], dest: 'Odenplan', maxChanges: 0 });
+      const stopFinder = queries.filter(url => url.pathname.endsWith('/stop-finder'));
+      expect(stopFinder.map(url => url.searchParams.get('name_sf'))).toEqual(['Odenplan']);
+      const request = queries.find(url => url.pathname.endsWith('/trips'))!;
+      expect(request.searchParams.get('name_origin')).toBe('18.095:59.345:WGS84[dd.ddddd]');
+      expect(request.searchParams.get('type_origin')).toBe('coord');
+      expect(request.searchParams.get('name_destination')).toBe('9091001000009117');
+      expect(request.searchParams.get('type_destination')).toBe('any');
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
 describe('journey connection parsing', () => {
   it('uses the complete itinerary bounds for duration and preserves access, interchange, and egress', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ journeys: [{ legs: [
