@@ -197,6 +197,7 @@
 
 <style>
   .trip-detail { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; overscroll-behavior: contain; background: var(--journey-map-bg, var(--bg)); color: var(--text); }
+  :global(html[data-app-display='standalone']) .trip-detail { height: auto; }
   .trip-map { position: absolute; inset: 0; isolation: isolate; }
   .trip-map :global(.maplibregl-ctrl-bottom-right) { top: calc(60px + env(safe-area-inset-top, 0px)); bottom: auto; right: 12px; }
   .map-toolbar { position: absolute; inset: calc(12px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) auto max(12px, env(safe-area-inset-left, 0px)); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
