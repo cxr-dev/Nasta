@@ -31,6 +31,10 @@
           ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
           : preference;
         const root = document.documentElement;
+        // iOS also exposes the older standalone flag for Home Screen launches.
+        if (navigator.standalone || window.matchMedia("(display-mode: standalone)").matches) {
+          root.dataset.appDisplay = "standalone";
+        }
         root.dataset.design = design;
         root.dataset.theme = theme;
         root.style.colorScheme = theme;
@@ -43,10 +47,9 @@
     <!-- iOS home screen support -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
+    <!-- Use the default native status bar: black-translucent can leave a
+         non-drawable bottom strip in iOS Home Screen installs (WebKit 313800).
+         iOS can retain this choice until the shortcut is installed again. -->
     <meta name="apple-mobile-web-app-title" content="Nästa" />
     <meta name="mobile-web-app-capable" content="yes" />
 

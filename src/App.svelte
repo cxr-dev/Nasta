@@ -1746,9 +1746,12 @@ function closeSettingsPanel() {
     --dock-bottom: max(6px, calc(var(--safe-area-inset-bottom) + 2px));
     --dock-content-inset: calc(var(--dock-bottom) + var(--dock-height) + 8px);
   }
-  /* An installed iOS app can keep a stale dynamic viewport height on resume. */
-  @media (display-mode: standalone) {
-    main.viola-frame { position: fixed; inset: 0; height: auto; }
+  /* Share the standalone viewport across tabs and themes. Avoid an explicit
+     viewport height on resume; the dock applies the bottom safe area once. */
+  :global(html[data-app-display='standalone']) main {
+    position: fixed;
+    inset: 0;
+    height: auto;
   }
   :global(html[data-design='viola'] body) { font-family: 'Viola', sans-serif; }
   :global(html[data-design='viola'] button),
