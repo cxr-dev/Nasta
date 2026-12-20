@@ -28,11 +28,39 @@ for (const design of ['viola', 'classic']) {
     const jump = page.getByRole('button', { name: 'Explore near Gärdet', exact: true });
     await jump.click();
     await expect(dock.getByRole('button', { name: 'Explore', exact: true })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('button', { name: /Near Gärdet.*Change area/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Near Gärdet.*Search another area/ })).toBeVisible();
     await page.evaluate(() => history.back());
     await expect(jump).toBeVisible();
     await expect(dock.getByRole('button', { name: 'Map', exact: true })).toHaveAttribute('aria-current', 'page');
     expect(await page.evaluate(() => sessionStorage.getItem('unexpectedGeo'))).toBeNull();
+    for (const [label, heading] of [['Explore', 'Explore'], ['Journeys', 'Journeys'], ['Explore', 'Explore'], ['Map', null]] as const) {
+      const tab = dock.getByRole('button', { name: label, exact: true });
+      // Exercise the same hit-testing path as an iPhone user.
+      if (test.info().project.use.hasTouch) await tab.tap();
+      else await tab.click();
+      await expect(tab).toHaveAttribute('aria-current', 'page');
+      if (heading) {
+        const panel = page.getByRole('heading', { name: heading, exact: true });
+        await expect(panel).toBeVisible();
+        await expect(page.locator('.nearby-viewport')).not.toBeVisible();
+      }
+    }
+    if (design === 'viola') {
+      const map = page.locator('.nearby-map.fullscreen');
+      await expect(map).toBeVisible();
+      const pinch = await map.evaluate(element => {
+        const gesture = new Event('gesturestart', { bubbles: true, cancelable: true });
+        const multiTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+        Object.defineProperty(multiTouch, 'touches', { value: [{}, {}] });
+        return {
+          gestureCancelled: !element.dispatchEvent(gesture),
+          touchZoomCancelled: !element.dispatchEvent(multiTouch),
+          pageZoomPreserved: document.querySelector('main')!.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true })),
+          touchAction: getComputedStyle(element).touchAction,
+        };
+      });
+      expect(pinch).toEqual({ gestureCancelled: true, touchZoomCancelled: true, pageZoomPreserved: true, touchAction: 'none' });
+    }
     await dock.getByRole('button', { name: 'Departures' }).click();
     await expect(page.getByRole('button', { name: 'Manage pages', exact: true })).toBeVisible();
   });

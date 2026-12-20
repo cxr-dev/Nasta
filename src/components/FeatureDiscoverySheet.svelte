@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export type DiscoverCategory = 'all' | 'beer' | 'wine' | 'cocktail' | 'events';
+</script>
+
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import gsap from 'gsap';
@@ -17,6 +21,7 @@
     loadFeatureDiscovery,
     peekFeatureDiscovery,
     prefetchFeatureDiscovery,
+  FEATURE_DISCOVERY_VENUE_RADIUS,
     type FeatureDiscoveryMode,
   } from '../services/featureDiscoverySession';
   import { initialStockholmDrinkVenues, WINE_COCKTAIL_RADIUS } from '../data/stockholmDrinkVenues';
@@ -47,6 +52,7 @@
     defaultMode = 'beer' as TabKey,
     onClose = () => {},
     embedded = false,
+    category,
     onModeChange = (_mode: TabKey) => {},
   }: {
     lat: number;
@@ -57,10 +63,12 @@
     defaultMode?: TabKey;
     onClose?: () => void;
     embedded?: boolean;
+    category?: DiscoverCategory;
     onModeChange?: (mode: TabKey) => void;
   } = $props();
 
   let activeTab = $state<TabKey>('beer');
+  const selectedMode = $derived(category === 'wine' || category === 'cocktail' ? 'wineCocktail' : category);
   const tabPrefix = $props.id();
   let activeVenueFilter = $state<VenueFilter>('all');
   let imageInfoOpenId = $state<string | null>(null);
@@ -126,7 +134,7 @@
     if (state.loading || state.loaded) return;
     const starterItems = mode === 'wineCocktail'
       ? initialStockholmDrinkVenues(lat, lon, WINE_COCKTAIL_RADIUS, ['wine', 'cocktail'])
-      : [];
+      : initialStockholmDrinkVenues(lat, lon, FEATURE_DISCOVERY_VENUE_RADIUS, ['beer']);
     venuesByTab = {
       ...venuesByTab,
       [mode]: { ...state, items: state.items.length ? state.items : starterItems, loading: true, error: undefined },
@@ -148,7 +156,8 @@
       void loadMode('events');
       return;
     }
-    const modes = activeVenueFilter === 'all' ? ['beer', 'wineCocktail'] as const : [activeVenueFilter];
+    const filter = selectedMode === 'wineCocktail' || selectedMode === 'beer' ? selectedMode : activeVenueFilter;
+    const modes = filter === 'all' ? ['beer', 'wineCocktail'] as const : [filter];
     for (const mode of modes) {
       if (!venuesByTab[mode].error) continue;
       venuesByTab = { ...venuesByTab, [mode]: { ...venuesByTab[mode], loaded: false } };
@@ -216,7 +225,9 @@
   let currentItems = $derived<TabData<Venue | EventItem>>(
     activeTab === 'events'
       ? eventsTab
-      : activeVenueFilter !== 'all'
+      : selectedMode === 'wineCocktail' || selectedMode === 'beer'
+        ? venuesByTab[selectedMode]
+        : activeVenueFilter !== 'all'
         ? venuesByTab[activeVenueFilter]
         : {
           items: venueItems,
@@ -230,6 +241,9 @@
     activeTab !== 'events'
       ? venueItems
           .filter((venue) => {
+            if (category === 'wine') return venue.isSpecificWine || venue._classified === 'wine';
+            if (category === 'cocktail') return venue.isSpecificCocktail || venue._classified === 'cocktail';
+            if (category === 'beer') return venue._classified === 'beer' || venue.source?.startsWith('supabase');
             if (activeVenueFilter === 'all') return true;
             if (activeVenueFilter === 'beer') return venue._classified === 'beer' || venue.source?.startsWith('supabase');
             return venue._classified === 'wine' || venue._classified === 'cocktail' || venue.isSpecificWine || venue.isSpecificCocktail;
@@ -319,11 +333,15 @@
   });
 
   onMount(async () => {
-    activeTab = defaultMode === 'events' && discoveryModes.includes('events') ? 'events' : discoveryModes[0] ?? 'beer';
+    activeTab = (category === 'events' || defaultMode === 'events') && discoveryModes.includes('events') ? 'events' : discoveryModes[0] ?? 'beer';
     hydrateCachedData();
     loadGeneration += 1;
-    void loadMode(activeTab);
-    if (activeTab !== 'events' && availableModes.includes('wineCocktail')) void loadMode('wineCocktail');
+    if (activeTab === 'events') {
+      void loadMode('events');
+    } else {
+      if (selectedMode !== 'wineCocktail') void loadMode('beer');
+      if (selectedMode !== 'beer' && availableModes.includes('wineCocktail')) void loadMode('wineCocktail');
+    }
     for (const mode of availableModes) {
       if (embedded || mode === activeTab) continue;
       void prefetchFeatureDiscovery({ lat, lon, mode }).catch(() => {});
@@ -370,6 +388,7 @@
   </header>
   {/if}
 
+  {#if !category}
   <div class="tabs" role="tablist" aria-label={t.featureMode}>
     {#each discoveryModes as tab (tab)}
       <button
@@ -405,6 +424,8 @@
         >{filter[1]}</button>
       {/each}
     </div>
+  {/if}
+
   {/if}
 
   {#if activeTab === 'events'}
@@ -445,7 +466,7 @@
   {#if embedded && activeTab !== 'events' && displayItems.length > 0}
     <div class="nearby-heading"><h2>{locale === 'sv' ? 'Nära ditt val' : 'Near your chosen area'}</h2><span>{t.sortByDistance}</span></div>
   {/if}
-  <div class="list" role="tabpanel" aria-labelledby="{tabPrefix}-{activeTab}" bind:this={railEl}>
+  <div class="list" role={category ? "region" : "tabpanel"} aria-labelledby={category ? undefined : `${tabPrefix}-${activeTab}`} aria-label={category ? (locale === 'sv' ? 'Sökresultat' : 'Search results') : undefined} bind:this={railEl}>
     {#if currentItems.error && !currentItems.loading && displayItems.length === 0}
       <div class="error-card">
         <p class="error-text">{currentItems.error}</p>
@@ -465,9 +486,9 @@
         {/each}
       </div>
     {:else if displayItems.length === 0}
-      <div class="empty-card">{activeTab === 'events' ? t.noEventsFound : t.noVenuesFound}</div>
+      <div class="empty-card">{activeTab === 'events' ? t.noEventsFound : embedded && locale === 'sv' ? 'Inga ställen hittades i området.' : t.noVenuesFound}</div>
     {:else}
-      {#if activeTab !== 'events' && activeVenueFilter === 'wineCocktail' && displayItems.every(item => (item as Venue).source !== 'overpass')}
+      {#if activeTab !== 'events' && displayItems.every(item => ['stockholm-guide', 'osm-stockholm-index'].includes((item as Venue).source ?? ''))}
         <p class="events-credit">{currentItems.loading ? t.drinksCheckingLive : t.drinksSavedData}</p>
       {/if}
       {#each displayItems as item, index (item.id)}
@@ -476,7 +497,7 @@
           {@const openState = venueOpenState[venue.id]}
           {@const venSun = venue.lat !== undefined && venue.lon !== undefined ? getSunPosition(venue.lat, venue.lon) : null}
           {@const media = venueMedia.get(venue.id)}
-          <article class="card" style={`--index:${index}`}>
+          <article class="card" class:with-map-action={embedded && venue.lat !== undefined && venue.lon !== undefined} style={`--index:${index}`}>
             {#if embedded}
               {@const wine = venue.isSpecificWine || venue._classified === 'wine'}
               {@const cocktail = venue.isSpecificCocktail || venue._classified === 'cocktail'}
@@ -501,12 +522,14 @@
                   {#if venue.rawPrice !== undefined}<span>{venue.drinkName ? venue.drinkName + ' · ' : ''}{venue.rawPrice} kr</span>{/if}
                   {#if venue.happyHourPrice != null}<span>{t.happyHour} · {venue.happyHourPrice} kr</span>{/if}
                   {#if venue.hasOutdoorSeating}<span>{t.outdoorSeating}</span>{/if}
-                  {#if venue.lat !== undefined && venue.lon !== undefined}
-                    {@const vLat = venue.lat}{@const vLon = venue.lon}
-                    <button type="button" class="action-btn" onclick={() => openMapsAt(vLat, vLon, venue.name)}>{t.openInMaps}</button>
-                  {/if}
                 </div>
               </details>
+              {#if venue.lat !== undefined && venue.lon !== undefined}
+                {@const vLat = venue.lat}{@const vLon = venue.lon}
+                <button type="button" class="venue-map" aria-label={t.openInMaps + ' · ' + venue.name} title={t.openInMaps} onclick={() => openMapsAt(vLat, vLon, venue.name)}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                </button>
+              {/if}
             {:else}
             {#if media}
               <div class="card-media venue-media" class:mood-media={media.kind === 'mood'}>
@@ -696,7 +719,10 @@
   .embedded .list { overflow: visible; gap: 7px; }
   .embedded .tab-btn { min-height: 44px; }
   .embedded .filter-chip { min-height: 40px; }
-  .embedded .card:has(.venue-glance) { padding: 0; }
+  .embedded .card:has(.venue-glance) { padding: 0; position: relative; }
+  .with-map-action .venue-glance summary { padding-inline-end: 3.5rem; }
+  .venue-map { position: absolute; inset-block-start: .4rem; inset-inline-end: .4rem; display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--accent-subtle); color: var(--accent); cursor: pointer; }
+  .venue-map:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .nearby-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .nearby-heading h2 { margin: 0; font-size: 1.15rem; }
   .nearby-heading span, .glance-copy small, .glance-detail { color: var(--text-secondary); font-size: .8rem; }

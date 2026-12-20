@@ -2,23 +2,29 @@
   import type { Journey, JourneyQuery, JourneyRouteType, JourneyTimeMode } from '../types/journey';
   import type { LocationSuggestion } from '../services/journeyService';
   import { DEFAULT_JOURNEY_ROUTE_TYPE, searchJourneys, searchLocations } from '../services/journeyService';
-  import { getT } from '../stores/localeStore.svelte';
+  import { getLocale, getT } from '../stores/localeStore.svelte';
   import TransportIcon from './TransportIcon.svelte';
   import JourneyCard from './JourneyCard.svelte';
   import { arrowDownUp, chevronDown } from '../icons/departureIcons';
   import gsap from 'gsap';
+  import { onDestroy } from 'svelte';
+  import { requestLocation } from '../services/geo';
+  import { findVerifiedPlatformAdvice } from '../services/platformPosition';
 
   let {
     onSelect,
     instanceId = 'journey',
     initialQuery,
+    inline = false,
   }: {
     onSelect?: (journey: Journey) => boolean | void;
     instanceId?: string;
     initialQuery?: JourneyQuery;
+    inline?: boolean;
   } = $props();
 
   let t = $derived(getT());
+  const sv = $derived(getLocale() === 'sv');
   let originId = $derived(`${instanceId}-origin`);
   let destinationId = $derived(`${instanceId}-dest`);
   let advancedOptionsId = $derived(`${instanceId}-advanced-options`);
@@ -93,6 +99,61 @@
   let destAbort: AbortController | null = null;
   let resultsAbort: AbortController | null = null;
   let searchGeneration = 0;
+  let locationGeneration = 0;
+  let locating = $state(false);
+  let locationError = $state(false);
+  let savedJourneyId = $state<string | null>(null);
+
+  function invalidateResults() {
+    searchGeneration += 1;
+    resultsAbort?.abort();
+    results = [];
+    searching = false;
+    noResults = false;
+    searchAttempted = false;
+    previewJourneyId = null;
+    savedJourneyId = null;
+  }
+
+  function cancelLocation() {
+    locationGeneration += 1;
+    locating = false;
+    locationError = false;
+  }
+
+  async function useLocation() {
+    const generation = ++locationGeneration;
+    locating = true;
+    locationError = false;
+    clearTimeout(originDebounce);
+    originAbort?.abort();
+    originLoading = false;
+    originSuggestions = [];
+    try {
+      const current = await requestLocation({ fresh: true });
+      if (generation !== locationGeneration) return;
+      if (!current) { locationError = true; return; }
+      invalidateResults();
+      origin = sv ? 'Min plats' : 'My location';
+      originCoord = current;
+      originType = 'address';
+      originFocused = false;
+      originSelectedIdx = -1;
+    } catch {
+      if (generation === locationGeneration) locationError = true;
+    } finally {
+      if (generation === locationGeneration) locating = false;
+    }
+  }
+
+  onDestroy(() => {
+    locationGeneration += 1;
+    clearTimeout(originDebounce);
+    clearTimeout(destDebounce);
+    originAbort?.abort();
+    destAbort?.abort();
+    resultsAbort?.abort();
+  });
 
   // Step progress
   let journeyStep = $derived(
@@ -117,6 +178,7 @@
     return d.toLocaleTimeString('sv-SE', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'Europe/Stockholm',
     });
   }
 
@@ -179,6 +241,10 @@
   }
 
   function swapDirections() {
+    cancelLocation();
+    clearTimeout(originDebounce);
+    clearTimeout(destDebounce);
+    invalidateResults();
     originAbort?.abort();
     destAbort?.abort();
     const oldOrigin = origin;
@@ -203,6 +269,11 @@
   }
 
   function onOriginInput() {
+    cancelLocation();
+    invalidateResults();
+    originAbort?.abort();
+    originLoading = false;
+    originSuggestions = [];
     clearTimeout(originDebounce);
     originSelectedIdx = -1;
     originCoord = undefined;
@@ -230,6 +301,10 @@
   }
 
   function onDestInput() {
+    invalidateResults();
+    destAbort?.abort();
+    destLoading = false;
+    destSuggestions = [];
     clearTimeout(destDebounce);
     destSelectedIdx = -1;
     destCoord = undefined;
@@ -257,6 +332,8 @@
   }
 
   function selectOriginSuggestion(s: LocationSuggestion) {
+    cancelLocation();
+    invalidateResults();
     origin = s.name;
     originCoord = s.coord;
     originType = s.type;
@@ -266,6 +343,7 @@
   }
 
   function selectDestSuggestion(s: LocationSuggestion) {
+    invalidateResults();
     dest = s.name;
     destCoord = s.coord;
     destType = s.type;
@@ -363,7 +441,8 @@
   }
 
   function addPreviewedJourney(journey: Journey) {
-    onSelect?.(journey);
+    const result = onSelect?.(journey);
+    if (inline && result === true) savedJourneyId = journey.id;
   }
 
   function journeyMetaForPreview(journey: Journey) {
@@ -414,7 +493,8 @@
   });
 </script>
 
-<div class="journey-search">
+<div class="journey-search" class:inline>
+  {#if !inline}
   <div class="step-progress" bind:this={progressEl}>
     {#each journeyStepLabels as label, i}
       <div class="step-node" class:active={journeyStepIndex >= i} class:completed={journeyStepIndex > i}>
@@ -434,6 +514,7 @@
       {/if}
     {/each}
   </div>
+  {/if}
   <div class="step-content" bind:this={contentEl}>
   <div class="search-fields">
     <div class="location-fields">
@@ -506,6 +587,14 @@
         {/if}
       </div>
     </div>
+
+    {#if inline}
+      <button type="button" class="location-action" onclick={useLocation} disabled={locating}>
+        <svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M8 1v3m0 8v3M1 8h3m8 0h3"/></svg>
+        {locating ? (sv ? 'Hämtar plats…' : 'Getting location…') : (sv ? 'Använd min plats' : 'Use my location')}
+      </button>
+      {#if locationError}<p class="location-error" role="status">{sv ? 'Platsen kunde inte hämtas. Skriv en hållplats eller adress.' : 'Could not get your location. Enter a stop or address.'}</p>{/if}
+    {/if}
 
     <!-- Destination field -->
     <div class="field-wrap">
@@ -591,7 +680,7 @@
 
   <button
     class="search-btn"
-    disabled={!origin.trim() || !dest.trim() || searching || (timeMode !== 'now' && (!travelDate || !travelTime))}
+    disabled={!origin.trim() || !dest.trim() || locating || searching || (timeMode !== 'now' && (!travelDate || !travelTime))}
     onclick={doSearch}
   >
     {searching ? t.journeySearching : t.journeyFindRoute}
@@ -618,7 +707,7 @@
     {/if}
   </div>
 
-  <button type="button" class="advanced-toggle" aria-expanded={advancedOpen} aria-controls="journey-advanced-options" onclick={() => advancedOpen = !advancedOpen}>
+  <button type="button" class="advanced-toggle" aria-expanded={advancedOpen} aria-controls={advancedOptionsId} onclick={() => advancedOpen = !advancedOpen}>
     <span class="advanced-toggle-copy">
       <span class="advanced-title">{t.journeyAdvanced ?? 'Avancerat'}</span>
       <span class="advanced-summary">{advancedSummary}</span>
@@ -713,11 +802,18 @@
             <JourneyCard
               journeyMeta={journeyMetaForPreview(journey)}
               isExpanded={true}
+              reviewOnly={inline}
+              showPlatformAdvice={inline}
               ontoggle={() => (previewJourneyId = null)}
             />
-            <button class="add-journey-btn" type="button" onclick={() => addPreviewedJourney(journey)}>
-              {t.addJourney ?? 'Lägg till resa'}
-            </button>
+            {#if inline && journey.legs.some(leg => ['metro', 'train', 'tram'].includes(leg.transportType)) && !journey.legs.some(leg => findVerifiedPlatformAdvice(leg.platformAdvice) || leg.platformExitChoices?.length)}
+              <p class="location-error">{sv ? 'Inget verifierat vagnsråd för den här resan.' : 'No verified carriage advice for this journey.'}</p>
+            {/if}
+            {#if onSelect}
+              <button class="add-journey-btn" type="button" disabled={savedJourneyId === journey.id} onclick={() => addPreviewedJourney(journey)}>
+                {inline ? (savedJourneyId === journey.id ? (sv ? 'Resa sparad' : 'Journey saved') : (sv ? 'Spara resa' : 'Save journey')) : (t.addJourney ?? 'Lägg till resa')}
+              </button>
+            {/if}
           </div>
         {/if}
       {/each}
@@ -731,6 +827,11 @@
     padding: 12px 16px 16px;
   }
 
+  .journey-search.inline { padding: .8rem 0 1rem; }
+  .inline .location-fields { gap: .75rem; }
+  .location-action { display: flex; align-items: center; gap: .4rem; align-self: flex-start; min-height: 44px; margin-block: -.35rem -.4rem; padding: 0 .45rem; color: var(--text); background: transparent; border: 0; border-radius: var(--radius-sm); font: inherit; font-weight: 650; cursor: pointer; }
+  .location-action svg { color: var(--accent); }
+  .location-error { margin: 0; color: var(--text-secondary); font-size: .85rem; }
   .step-content {
     display: flex;
     flex-direction: column;

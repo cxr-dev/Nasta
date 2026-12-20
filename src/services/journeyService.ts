@@ -6,7 +6,7 @@ import type {
   PlatformAdviceContext,
 } from '../types/journey';
 import type { TransportType } from '../types/page';
-import { findVerifiedPlatformAdvice } from './platformPosition';
+import { findVerifiedPlatformAdvice, verifiedPlatformExitChoices } from './platformPosition';
 import { parseSlTimestamp } from './slApi';
 
 type ParsedConnection = NonNullable<Journey['connections']>[number] & {
@@ -391,26 +391,19 @@ export async function searchJourneys(
     dCoord = geoC2 ?? undefined;
   }
 
-  // Build trip URL: coordinate-based or stop ID-based
+  // Each endpoint may be a coordinate or a resolved SL stop independently.
+  // Never look up a GPS origin such as "My location" as a literal stop name.
+  const [originLoc, destLoc] = await Promise.all([
+    oCoord ? Promise.resolve(null) : resolveLocation(origin, signal),
+    dCoord ? Promise.resolve(null) : resolveLocation(dest, signal),
+  ]);
+  if (signal?.aborted || (!oCoord && !originLoc) || (!dCoord && !destLoc)) return [];
+
   const params = new URLSearchParams();
-  if (oCoord && dCoord) {
-    // Coordinate-based: no stop-finder needed
-    params.set('type_origin', 'coord');
-    params.set('type_destination', 'coord');
-    params.set('name_origin', `${oCoord[1]}:${oCoord[0]}:WGS84[dd.ddddd]`);
-    params.set('name_destination', `${dCoord[1]}:${dCoord[0]}:WGS84[dd.ddddd]`);
-  } else {
-    // Fall back to resolving via stop-finder for stop name queries
-    const [originLoc, destLoc] = await Promise.all([
-      resolveLocation(origin, signal),
-      resolveLocation(dest, signal),
-    ]);
-    if (!originLoc || !destLoc) return [];
-    params.set('type_origin', 'any');
-    params.set('type_destination', 'any');
-    params.set('name_origin', originLoc.id);
-    params.set('name_destination', destLoc.id);
-  }
+  params.set('type_origin', oCoord ? 'coord' : 'any');
+  params.set('type_destination', dCoord ? 'coord' : 'any');
+  params.set('name_origin', oCoord ? `${oCoord[1]}:${oCoord[0]}:WGS84[dd.ddddd]` : originLoc!.id);
+  params.set('name_destination', dCoord ? `${dCoord[1]}:${dCoord[0]}:WGS84[dd.ddddd]` : destLoc!.id);
 
   params.set('calc_number_of_trips', '3');
   appendJourneyOptions(params, req);
@@ -521,14 +514,26 @@ export async function searchJourneys(
     if (legs.length === 0 || !Number.isFinite(firstDeparture) || !Number.isFinite(lastArrival) || lastArrival < firstDeparture) continue;
     for (const [index, leg] of legs.entries()) {
       if (!['metro', 'train', 'tram'].includes(leg.transportType)) continue;
-      const arrival = transitLegs[index].destination;
+      const rawLeg = transitLegs[index];
+      const arrival = rawLeg.destination;
+      const directionId = rawLeg.transportation?.destination?.id;
+      if (arrival?.type !== 'platform' || !arrival.parent?.id || !directionId) continue;
+
+      if (index === legs.length - 1) {
+        if (rawLeg.stopSequence?.at(-1)?.id !== arrival.id) continue;
+        const choices = verifiedPlatformExitChoices({
+          stationId: arrival.parent.id,
+          platformId: arrival.id,
+          directionId,
+          line: leg.line,
+          approachPlatformId: rawLeg.stopSequence?.at(-2)?.id,
+        });
+        if (choices?.length) leg.platformExitChoices = choices;
+        continue;
+      }
+
       const nextBoard = transitLegs[index + 1]?.origin;
-      if (arrival?.type !== 'platform' || nextBoard?.type !== 'platform' ||
-          !arrival.parent?.id || arrival.parent.id !== nextBoard.parent?.id) continue;
-      const directionId = transitLegs[index].transportation?.destination?.id;
-      if (!directionId) continue;
-      // The planner has no selected exit ID. Match only a known next platform,
-      // never an inferred exit or a similarly named stop.
+      if (nextBoard?.type !== 'platform' || arrival.parent.id !== nextBoard.parent?.id) continue;
       const context: PlatformAdviceContext = {
         stationId: arrival.parent.id,
         platformId: arrival.id,

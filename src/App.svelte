@@ -881,11 +881,15 @@
 
   function pageSwipeIsExcludedTarget(target: EventTarget | null): boolean {
     return target instanceof Element && Boolean(target.closest(
-      'a, input, textarea, select, .trip-detail, [contenteditable="true"], [data-no-page-swipe], .map-viewer, .map-preview, .map-page .nearby-map, .map-page .map-drawer, .segment-swipe-container, .drag-handle, .directions-action, .header-actions, .icon-button, button:not(.card-main):not(.station-card), [role="button"]:not(.card-main):not(.station-card)',
+      'a, input, textarea, select, .trip-detail, [contenteditable="true"], [data-no-page-swipe], .map-viewer, .map-preview, .nearby-map.fullscreen, .map-drawer, .segment-swipe-container, .drag-handle, .directions-action, .header-actions, .icon-button, button:not(.card-main):not(.station-card), [role="button"]:not(.card-main):not(.station-card)',
     ));
   }
 
   function setExtraTab(tab: ExtraTab | null) {
+    if (extraTab !== tab) {
+      cancelTouchGesture();
+      clearClickSuppression();
+    }
     extraTab = tab;
     if (tab === 'journeys') {
       journeysOpened = true;
@@ -1524,6 +1528,7 @@ function closeSettingsPanel() {
       <div
         class="nearby-viewport"
         class:deck-moving={pageSwipeDragging || pageSwipeSettling}
+        class:behind-tab={Boolean(extraTab)}
         bind:this={nearbyViewportEl}
         use:nearbySlot
         aria-hidden={showNearby && !extraTab && !violaEditorOpen ? undefined : 'true'}
@@ -1701,7 +1706,7 @@ function closeSettingsPanel() {
       <div class="primary-surface" tabindex="-1" bind:this={journeyScrollEl} hidden={extraTab !== 'journeys'} data-no-page-swipe>
         <DeferredSurface contained load={loadJourneys} onClose={() => navigateFromDock(pagePosition(activePageId ?? ''))}>
           {#snippet children(JourneysPage)}
-            <JourneysPage {pages} {focusedJourneyId} onSearch={openJourneySearch} onAction={handleJourneyAction} onEdit={(_: string, segment: Segment) => openEditSegment(segment)}
+            <JourneysPage {pages} {focusedJourneyId} onSearch={openJourneySearch} onSaveJourney={(journey: Journey) => { if (!getActivePage()) pageSetActivePage(createPage(t.defaultPageName)); return handleJourneySelect(journey); }} onAction={handleJourneyAction} onEdit={(_: string, segment: Segment) => openEditSegment(segment)}
               onSavedCardAction={(_: string, segment: Segment, action: SavedCardActionId) => handleSavedCardAction(segment, action)}
               onMove={(_: string, segment: Segment, target: string) => handleMoveSegment(segment, target)}
               onShare={shareSavedJourney} />
@@ -1775,7 +1780,8 @@ function closeSettingsPanel() {
   .primary-surface {
     position: absolute;
     inset: 0;
-    z-index: 31;
+    /* Above the retained map deck, below the dock and modal dialogs. */
+    z-index: calc(var(--z-overlay) + 2);
     padding-bottom: var(--dock-content-inset);
     scroll-padding-bottom: var(--dock-content-inset);
     overflow: auto;
@@ -2149,6 +2155,9 @@ function closeSettingsPanel() {
     background: var(--bg);
     transform: translate3d(100%, 0, 0);
   }
+
+  /* Keep the map mounted without painting it over another tab on WebKit. */
+  .nearby-viewport.behind-tab { visibility: hidden; }
 
   .nearby-preview-shell { min-height: 100%; background: var(--bg); }
   .nearby-preview-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 12px; align-items: center; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--border); }

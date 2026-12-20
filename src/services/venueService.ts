@@ -210,7 +210,7 @@ export async function fetchNearbyVenues(
   const key = cacheKey(lat, lon, radius, types);
   const now = Date.now();
   const wineCocktailOnly = types.length > 0 && !types.includes("beer");
-  const prefix = wineCocktailOnly ? "venues_v4" : "venues_v2";
+  const prefix = wineCocktailOnly ? "venues_v4" : "venues_v5";
   const cache = _venuesCache;
   const TTL = 30 * 60 * 1000;
 
@@ -240,6 +240,7 @@ export async function fetchNearbyVenues(
         (import.meta.env.VITE_SUPABASE_DEFAULT_CITY_ID as string | undefined) ??
         "5a76887f-302e-4faf-9a39-520c4689f663";
 
+      let beerProviderSucceeded = false;
       if (types.includes("beer")) {
         try {
           const supabaseBase =
@@ -272,6 +273,7 @@ export async function fetchNearbyVenues(
               url,
             );
             const payload = await res.json().catch(() => null);
+            beerProviderSucceeded = supabaseProcessed = Array.isArray(payload) || Array.isArray(payload?.venues);
             const list = Array.isArray(payload)
               ? payload
               : payload && Array.isArray(payload.venues)
@@ -307,6 +309,7 @@ export async function fetchNearbyVenues(
               clearTimeout(id2);
               if (res2 && res2.ok) {
                 const payload = await res2.json().catch(() => null);
+                beerProviderSucceeded = Array.isArray(payload) || Array.isArray(payload?.venues);
                 const list = Array.isArray(payload)
                   ? payload
                   : payload && Array.isArray(payload.venues)
@@ -675,6 +678,10 @@ export async function fetchNearbyVenues(
       if (wineCocktailOnly) {
         const getLocal = overpassQuerySucceeded ? localDrinkVenues : initialStockholmDrinkVenues;
         results.push(...getLocal(lat, lon, radius, types));
+      } else if (types.includes("beer") && !results.some(
+        venue => venue._classified === "beer" && venue.distance != null && venue.distance <= radius,
+      )) {
+        results.push(...localDrinkVenues(lat, lon, radius, ["beer"]));
       }
 
       const normalizeName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -703,7 +710,11 @@ export async function fetchNearbyVenues(
             const price = dup.rawPrice;
             const drink = dup.drinkName;
             const happy = dup.happyHourPrice;
+            // Keep the beer provider's category when the matching OSM entry
+            // has no useful drink taxonomy of its own.
+            const classified = dup._classified;
             Object.assign(dup, v);
+            dup._classified ??= classified;
             dup.rawPrice = price;
             dup.drinkName = drink;
             dup.happyHourPrice = happy;
@@ -715,6 +726,7 @@ export async function fetchNearbyVenues(
 
       const out = uniq
         .filter((v) => {
+          if (v.distance == null || !Number.isFinite(v.distance) || v.distance > radius) return false;
           if (wineCocktailOnly) return types.some(type =>
             (type === "wine" && (v.isSpecificWine || v._classified === "wine")) ||
             (type === "cocktail" && (v.isSpecificCocktail || v._classified === "cocktail"))
@@ -735,8 +747,8 @@ export async function fetchNearbyVenues(
       // If Overpass was needed (wine/cocktail) and failed, and no other data source
       // provided results, throw so UI shows error card with retry instead of "No venues found"
       const needsOverpass = types.some((t) => t === "wine" || t === "cocktail");
-      if (needsOverpass && !overpassQuerySucceeded && out.length === 0) {
-        throw new Error("Wine/cocktail venue query failed");
+      if ((needsOverpass || types.includes("beer")) && !overpassQuerySucceeded && !beerProviderSucceeded && out.length === 0) {
+        throw new Error(needsOverpass ? "Wine/cocktail venue query failed" : "Nearby beer providers unavailable");
       }
 
       const shouldPersist =
@@ -747,7 +759,8 @@ export async function fetchNearbyVenues(
 
       // Do not persist empty or guide-only drinks results: retry sooner if the
       // provider recovered or missing map data gets added.
-      if (shouldPersist && wineCocktailOnly && !out.some(v => v.source === "overpass")) {
+      const onlyGuide = out.length > 0 && out.every(v => v.source === "stockholm-guide" || v.source === "osm-stockholm-index");
+      if (onlyGuide || (shouldPersist && wineCocktailOnly && !out.some(v => v.source === "overpass"))) {
         cache.set(key, { expiry: Date.now() + 5 * 60 * 1000, data: out });
       } else if (shouldPersist) {
         const diskTtl = wineCocktailOnly ? DRINKS_CACHE_TTL : OVERPASS_CACHE_TTL;
