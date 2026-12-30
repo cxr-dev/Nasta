@@ -85,7 +85,9 @@ export class CommuterApp {
   async open(testPage: TestPage = defaultTestPage): Promise<void> {
     await this.page.addInitScript((routes) => {
       if (sessionStorage.getItem("nasta-test-seeded") === "1") return;
+      const releaseSeen = localStorage.getItem('nasta_release_seen');
       localStorage.clear();
+      if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
       localStorage.setItem("nasta_settings", JSON.stringify({ language: "en", theme: "light" }));
       localStorage.setItem("nasta_routes", JSON.stringify(routes));
       sessionStorage.setItem("nasta-test-seeded", "1");

@@ -31,7 +31,9 @@ test.describe("mobile Safari compatibility", () => {
     const journeyArrival = new Date(Date.now() + 35 * 60000).toISOString();
 
     await page.addInitScript(() => {
+      const releaseSeen = localStorage.getItem('nasta_release_seen');
       localStorage.clear();
+      if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
       localStorage.setItem("nasta_settings", JSON.stringify({ language: "sv" }));
       localStorage.setItem(
         "nasta_routes",

@@ -27,6 +27,8 @@
   import SegmentDepartures from './components/SegmentDepartures.svelte';
   import ErrorBoundary from './components/ErrorBoundary.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
+  import ReleaseNotes from './components/ReleaseNotes.svelte';
+  import { hasSeenRelease, markReleaseSeen } from './lib/releases';
   import Snackbar from './components/Snackbar.svelte';
   import SurfaceControl from './components/SurfaceControl.svelte';
   import Sheet from './components/Sheet.svelte';
@@ -72,6 +74,16 @@
   const openTripDetail = (detail: DepartureDetailModel, trigger: DepartureTrigger) => { tripDetail = { detail, trigger }; };
   const closeTripDetail = () => { tripDetail = null; };
   let showSettings = $state(false);
+  let releaseNotesMode = $state<'latest' | 'history' | null>(null);
+  function closeReleaseNotes() {
+    markReleaseSeen();
+    releaseNotesMode = null;
+  }
+  async function openReleaseHistory() {
+    closeSettingsPanel();
+    await tick();
+    releaseNotesMode = 'history';
+  }
   let showQuickAdd = $state(false);
   let quickAddPresenting = $state(false);
   let quickAddIntent = $state<'journey' | null>(null);
@@ -1282,6 +1294,7 @@ function closeSettingsPanel() {
     createDeckController();
     timeOfDayStart();
     initializeCacheLifecycle();
+    const openedFromSharedLink = Boolean(parseShareHash(window.location.hash));
     consumeShareHash();
     const handleHashChange = () => consumeShareHash();
     const handleResize = () => deckController?.update(deckDestinations, measureDeckWidth());
@@ -1311,6 +1324,7 @@ function closeSettingsPanel() {
     startupReady = true;
     requestAnimationFrame(() => {
       window.dispatchEvent(new Event('nasta-app-ready'));
+      if (!openedFromSharedLink && !hasSeenRelease()) releaseNotesMode = 'latest';
     });
 
     journeyRefreshInterval = setInterval(() => {
@@ -1591,6 +1605,7 @@ function closeSettingsPanel() {
         <SettingsPanel
       isOpen={showSettings}
       onClose={closeSettingsPanel}
+      onOpenReleaseNotes={openReleaseHistory}
     />
       {/snippet}
     </DeferredSurface>
@@ -1727,6 +1742,9 @@ function closeSettingsPanel() {
   </main>
 </ErrorBoundary>
 <UpdateBanner />
+{#if releaseNotesMode}
+  <ReleaseNotes mode={releaseNotesMode} onClose={closeReleaseNotes} />
+{/if}
 
 
 <footer class="attribution">

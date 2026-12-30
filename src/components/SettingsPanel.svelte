@@ -3,7 +3,8 @@
   import { previewStyle } from '../themes';
   import stationPhoto from '../assets/radhuset.webp';
   import type { ThemePreference, ResolvedTheme } from '../themes';
-  import { getT } from '../stores/localeStore.svelte';
+  import { getT, getLocale } from '../stores/localeStore.svelte';
+  import { latestRelease, formatReleaseDate } from '../lib/releases';
   import { infoCircle, alertTriangle, bellIcon, locateIcon, arrowUpDown, languagesIcon, databaseBackupIcon, clockIcon, sortAlphaIcon, sortNumericIcon, busFrontIcon, mapPinIcon, downloadIcon, uploadIcon, trash2Icon } from '../icons/departureIcons';
   import { clearLocationSession, requestLocation } from '../services/geo';
   import Sheet from './Sheet.svelte';
@@ -21,10 +22,12 @@
 
   let {
     isOpen,
-    onClose
+    onClose,
+    onOpenReleaseNotes
   }: {
     isOpen: boolean;
     onClose: () => void;
+    onOpenReleaseNotes?: () => void;
   } = $props();
 
   let activeEditorTab = $state<'features' | 'theme'>('features');
@@ -286,6 +289,13 @@
 
     {#if activeEditorTab === 'features'}
       <div class="tab-content features-tab">
+        {#if onOpenReleaseNotes}
+          <button class="release-row" type="button" onclick={onOpenReleaseNotes}>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">{@html infoCircle}</svg></span>
+            <span class="release-row-label"><strong>{t.releaseTitle}</strong><span>{t.releaseUpdated} {formatReleaseDate(latestRelease.date, getLocale())}</span></span>
+            <svg class="release-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        {/if}
         <div class="feature-group">
           <label class="toggle-row">
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">{@html bellIcon}</svg></span>
@@ -843,6 +853,12 @@
     gap: 0;
   }
 
+  .release-row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px; margin-bottom: 16px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; touch-action: manipulation; }
+  .release-row-label { display: grid; gap: 4px; flex: 1; }
+  .release-row-label strong { font-size: 15px; font-weight: 650; }
+  .release-row-label span { font-size: 12px; color: var(--text-muted); line-height: 1.35; }
+  .release-chevron { width: 18px; height: 18px; color: var(--text-muted); flex-shrink: 0; }
+  .release-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .feature-group {
     display: flex;
     flex-direction: column;
