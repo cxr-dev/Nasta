@@ -87,7 +87,8 @@
   }
   .release-dialog::backdrop { background: rgba(0, 0, 0, .36); }
   .release-dialog[open] { animation: appear .22s cubic-bezier(.2,.8,.2,1); }
-  @keyframes appear { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  /* Keep the native dialog fully within the viewport throughout its entrance. */
+  @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
   .release-sheet { display: flex; flex-direction: column; height: auto; max-height: min(88dvh, 760px); }
   .release-handle { width: 36px; height: 4px; background: var(--border-strong); border-radius: 4px; margin: 10px auto 0; flex: none; }
   .release-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 22px 0; }
