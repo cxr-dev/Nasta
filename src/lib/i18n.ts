@@ -1,6 +1,12 @@
 export type Locale = "sv" | "en";
 
 const sv = {
+  releaseTitle: "Nytt i Nästa",
+  releaseUpdated: "Senast uppdaterad",
+  releaseHistory: "Uppdateringshistorik",
+  releaseHistorySubtitle: "Alla förbättringar på ett ställe.",
+  releaseClose: "Stäng uppdateringar",
+  releaseDone: "Klart",
   // Page labels
   toWork: "TILL JOBBET",
   home: "HEM",
@@ -612,6 +618,12 @@ const sv = {
 };
 
 const en: typeof sv = {
+  releaseTitle: "What's new in Nästa",
+  releaseUpdated: "Last updated",
+  releaseHistory: "Release history",
+  releaseHistorySubtitle: "All improvements in one place.",
+  releaseClose: "Close updates",
+  releaseDone: "Done",
   toWork: "TO WORK",
   home: "HOME",
   swipeHintToWork: "→ drag to switch page",

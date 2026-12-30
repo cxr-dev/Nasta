@@ -105,7 +105,9 @@ test.describe("mobile critical commuter flow", () => {
       },
     ];
     await page.addInitScript((seededRoutes) => {
+      const releaseSeen = localStorage.getItem('nasta_release_seen');
       localStorage.clear();
+      if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
       localStorage.setItem("nasta_settings", JSON.stringify({ language: "en", theme: "light" }));
       localStorage.setItem("nasta_routes", JSON.stringify(seededRoutes));
     }, routes);

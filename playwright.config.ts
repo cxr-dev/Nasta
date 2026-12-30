@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { latestRelease, RELEASE_SEEN_KEY } from "./src/lib/releases";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -10,6 +11,7 @@ export default defineConfig({
   reporter: "html",
   use: {
     baseURL: "http://localhost:4173/Nasta/",
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: RELEASE_SEEN_KEY, value: latestRelease.id }] }] },
     trace: process.env.CI ? "on-first-retry" : "off",
     video: "off",
     screenshot: "only-on-failure",

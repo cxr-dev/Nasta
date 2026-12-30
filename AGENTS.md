@@ -53,3 +53,7 @@ From `.impeccable.md`: no gradient text, no side-stripe borders, no glassmorphis
 ## Architecture
 
 `App.svelte` → stores (`pageStore`, `departureStore`, `deviationStore`, `settingsStore`, `localeStore`, `stopAreaStore`) → services (SL API, caching, geo, static timetable, deviation cache, venue/event prefetching) → components. Persistence: LocalStorage + IndexedDB (deviations cache). See `docs/ARCHITECTURE.md` for data flow.
+
+## Release notes
+
+Each user-facing release must prepend a new entry in `src/lib/releases.ts`, with a unique stable ID, real release date, and concise Swedish and English descriptions. The newest entry is displayed once on launch until dismissed and is always available from Settings. Keep earlier entries in order; do not bump the release ID for scheduled data refreshes or routine rebuilds. The service worker update banner is separate: it announces an available build, whereas the release sheet describes the version actually installed.

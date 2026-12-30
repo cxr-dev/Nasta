@@ -63,7 +63,9 @@ async function mockTransit(page: Page): Promise<{ delayFutureDepartures(): void 
 async function openMotionApp(page: Page, seededPages = pages, useTestClock = true, design = 'classic'): Promise<{ delayFutureDepartures(): void }> {
   const transit = await mockTransit(page);
   await page.addInitScript(({ seededPages, design }) => {
+    const releaseSeen = localStorage.getItem('nasta_release_seen');
     localStorage.clear();
+    if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
     localStorage.setItem('nasta_settings', JSON.stringify({ language: 'en', theme: 'light', design }));
     localStorage.setItem('nasta_routes', JSON.stringify(seededPages));
   }, { seededPages, design });

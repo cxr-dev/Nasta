@@ -3,7 +3,9 @@ import { seedSavedCommute, seedCachedSchedule, liveDepartures } from './support/
 
 async function seedOfflinePage(page: import("@playwright/test").Page): Promise<void> {
   await page.addInitScript(() => {
+    const releaseSeen = localStorage.getItem('nasta_release_seen');
     localStorage.clear();
+    if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
     localStorage.setItem("nasta_settings", JSON.stringify({ language: "en", theme: "light" }));
     localStorage.setItem("nasta_routes", JSON.stringify([{ id: "pwa-page", name: "Offline test", segments: [] }]));
   });
@@ -153,7 +155,9 @@ test.describe("PWA runtime", () => {
     await context.grantPermissions(["geolocation"], { origin: "http://localhost:4173" });
     await context.setGeolocation({ latitude: 59.33, longitude: 18.06 });
     await page.addInitScript(() => {
+      const releaseSeen = localStorage.getItem('nasta_release_seen');
       localStorage.clear();
+      if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
       localStorage.setItem("nasta_settings", JSON.stringify({ language: "en", theme: "light", locationServicesEnabled: true }));
       localStorage.setItem("nasta_routes", JSON.stringify([{
         id: "location-page",

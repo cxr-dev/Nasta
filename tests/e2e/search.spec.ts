@@ -48,7 +48,9 @@ const MOCK_DEPARTURES_RESPONSE = {
 test.describe("Segment search", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
+      const releaseSeen = localStorage.getItem('nasta_release_seen');
       localStorage.clear();
+      if (releaseSeen) localStorage.setItem('nasta_release_seen', releaseSeen);
       localStorage.setItem(
         "nasta_settings",
         JSON.stringify({ language: "sv" }),

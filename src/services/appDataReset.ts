@@ -6,10 +6,12 @@ import { clearAllCache } from './scheduleCache';
 import { clearTimetableCache } from './timetableCache';
 import { clearVenueCache } from './venueService';
 import { clearWeatherCache } from './weatherCache';
+import { RELEASE_SEEN_KEY } from '../lib/releases';
 import { MAP_STOP_HISTORY_KEY } from './mapStopHistory';
 
 const EXACT_LOCAL_KEYS = new Set([
   'nasta_routes',
+  RELEASE_SEEN_KEY,
   'nasta_settings',
   'nasta_recent_stops',
   MAP_STOP_HISTORY_KEY,
